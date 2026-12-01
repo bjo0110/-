@@ -1,4 +1,4 @@
-// Auto-updated earnings schedule feed (2026-11-30)
+// Auto-updated earnings schedule feed (2026-12-01)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-MRVL-2026-12-01-1","ticker":"MRVL","company":"Marvell Technology","sector":"Information Technology","date":"2026-12-01","timing":"AMC","status":"upcoming","epsEst":"$0.79","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-OKTA-2026-12-01-2","ticker":"OKTA","company":"Okta, Inc.","sector":"Information Technology","date":"2026-12-01","timing":"AMC","status":"upcoming","epsEst":"$0.43","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
@@ -8,12 +8,12 @@ export const AUTO_EARNINGS_FEED = [
   {"id":"auto-VEEV-2026-12-03-3","ticker":"VEEV","company":"Veeva Systems","sector":"Health Care","date":"2026-12-03","timing":"AMC","status":"upcoming","epsEst":"$1.68","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-KR-2026-12-03-4","ticker":"KR","company":"Kroger","sector":"Consumer Staples","date":"2026-12-03","timing":"BMO","status":"upcoming","epsEst":"$1.17","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-DG-2026-12-03-5","ticker":"DG","company":"Dollar General","sector":"Consumer Staples","date":"2026-12-03","timing":"BMO","status":"upcoming","epsEst":"$1.40","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
-  {"id":"auto-ULTA-2026-12-03-6","ticker":"ULTA","company":"Ulta Beauty","sector":"Consumer Discretionary","date":"2026-12-03","timing":"AMC","status":"upcoming","epsEst":"$5.64","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
+  {"id":"auto-ULTA-2026-12-03-6","ticker":"ULTA","company":"Ulta Beauty","sector":"Consumer Discretionary","date":"2026-12-03","timing":"AMC","status":"upcoming","epsEst":"$5.65","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-BF.B-2026-12-03-10","ticker":"BF.B","company":"Brown–Forman","sector":"Consumer Staples","date":"2026-12-03","timing":"BMO","status":"upcoming","epsEst":"$0.46","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-HRL-2026-12-03-11","ticker":"HRL","company":"Hormel Foods","sector":"Consumer Staples","date":"2026-12-03","timing":"BMO","status":"upcoming","epsEst":"$0.38","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-COO-2026-12-03-13","ticker":"COO","company":"Cooper Companies (The)","sector":"Health Care","date":"2026-12-03","timing":"AMC","status":"upcoming","epsEst":"$1.07","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-SNPS-2026-12-08-0","ticker":"SNPS","company":"Synopsys","sector":"Information Technology","date":"2026-12-08","timing":"AMC","status":"upcoming","epsEst":"$3.09","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
-  {"id":"auto-AZO-2026-12-08-1","ticker":"AZO","company":"AutoZone","sector":"Consumer Discretionary","date":"2026-12-08","timing":"BMO","status":"upcoming","epsEst":"$35.98","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
+  {"id":"auto-AZO-2026-12-08-1","ticker":"AZO","company":"AutoZone","sector":"Consumer Discretionary","date":"2026-12-08","timing":"BMO","status":"upcoming","epsEst":"$36.04","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-CASY-2026-12-08-3","ticker":"CASY","company":"Casey's","sector":"Consumer Staples","date":"2026-12-08","timing":"AMC","status":"upcoming","epsEst":"$5.92","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-LULU-2026-12-08-6","ticker":"LULU","company":"Lululemon Athletica","sector":"Consumer Discretionary","date":"2026-12-08","timing":"AMC","status":"upcoming","epsEst":"$0.98","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
   {"id":"auto-AVGO-2026-12-09-0","ticker":"AVGO","company":"Broadcom","sector":"Information Technology","date":"2026-12-09","timing":"AMC","status":"upcoming","epsEst":"$3.45","epsAct":"-","revEst":"-","revAct":"-","surprise":"-"},
@@ -36,8 +36,8 @@ export const AUTO_EARNINGS_FEED = [
   {"id":"auto-MDT-2026-11-24-2","ticker":"MDT","company":"Medtronic","sector":"Health Care","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$1.34","epsAct":"$1.34","revEst":"-","revAct":"-","surprise":"N/A"},
   {"id":"auto-ADSK-2026-11-24-3","ticker":"ADSK","company":"Autodesk","sector":"Information Technology","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$2.27","epsAct":"$2.86","revEst":"-","revAct":"-","surprise":"25.99"},
   {"id":"auto-WDAY-2026-11-24-4","ticker":"WDAY","company":"Workday, Inc.","sector":"Information Technology","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$1.28","epsAct":"$1.07","revEst":"-","revAct":"-","surprise":"-16.41"},
-  {"id":"auto-DLTR-2026-11-24-5","ticker":"DLTR","company":"Dollar Tree","sector":"Consumer Staples","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$0.89","epsAct":"$1.16","revEst":"-","revAct":"-","surprise":"30.34"},
-  {"id":"auto-HPQ-2026-11-24-6","ticker":"HPQ","company":"HP Inc.","sector":"Information Technology","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$0.74","epsAct":"$0.83","revEst":"-","revAct":"-","surprise":"12.16"},
+  {"id":"auto-HPQ-2026-11-24-5","ticker":"HPQ","company":"HP Inc.","sector":"Information Technology","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$0.74","epsAct":"$0.83","revEst":"-","revAct":"-","surprise":"12.16"},
+  {"id":"auto-DLTR-2026-11-24-6","ticker":"DLTR","company":"Dollar Tree","sector":"Consumer Staples","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$0.89","epsAct":"$1.16","revEst":"-","revAct":"-","surprise":"30.34"},
   {"id":"auto-BBY-2026-11-24-7","ticker":"BBY","company":"Best Buy","sector":"Consumer Discretionary","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$1.48","epsAct":"$1.62","revEst":"-","revAct":"-","surprise":"9.46"},
   {"id":"auto-SJM-2026-11-24-10","ticker":"SJM","company":"J.M. Smucker Company (The)","sector":"Consumer Staples","date":"2026-11-24","timing":"AMC","status":"reported","epsEst":"$2.57","epsAct":"$3.20","revEst":"-","revAct":"-","surprise":"24.51"},
   {"id":"auto-CRWD-2026-11-23-0","ticker":"CRWD","company":"CrowdStrike","sector":"Information Technology","date":"2026-11-23","timing":"AMC","status":"reported","epsEst":"$0","epsAct":"$0.05","revEst":"-","revAct":"-","surprise":"N/A"},
