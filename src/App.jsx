@@ -12,6 +12,8 @@ import {
   X,
   Plus,
   Star,
+  ShieldCheck,
+  ArrowLeft,
 } from 'lucide-react';
 import { SP500_ALL_CONSTITUENTS } from './sp500All';
 import { AUTO_EARNINGS_FEED } from './earningsFeed';
@@ -20,6 +22,7 @@ const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
+const CONTACT_EMAIL = 'bjo0110@gmail.com';
 
 const UI_TEXT = {
   ko: {
@@ -61,6 +64,7 @@ const UI_TEXT = {
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
       '※ 본 앱의 일정 및 AI 요약은 참고용이며, 최종 공시 및 투자 판단의 책임은 이용자 본인에게 있습니다.',
+    privacyPolicyBtn: '개인정보처리방침 (Privacy Policy)',
   },
   en: {
     title: 'S&P 500 Earnings Hub',
@@ -101,6 +105,7 @@ const UI_TEXT = {
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
       '※ Earnings dates and AI summaries are for informational purposes only. Always verify official filings.',
+    privacyPolicyBtn: 'Privacy Policy',
   },
   ja: {
     title: 'S&P 500 決算スケジュールハブ',
@@ -141,6 +146,7 @@ const UI_TEXT = {
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
       '※ 決算日程およびAI要約は参考情報です。最終的な投資判断はご自身の責任で行ってください。',
+    privacyPolicyBtn: 'プライバシーポリシー (Privacy Policy)',
   },
   zh: {
     title: '标普500财报日历中心',
@@ -181,6 +187,7 @@ const UI_TEXT = {
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
       '※ 财报日期与 AI 摘要仅供参考，请以官方披露为准并审慎决策。',
+    privacyPolicyBtn: '隐私政策 (Privacy Policy)',
   },
   es: {
     title: 'Centro de Resultados S&P 500',
@@ -221,8 +228,91 @@ const UI_TEXT = {
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
       '※ Las fechas y resúmenes generados por IA son informativos. Verifique siempre los comunicados oficiales.',
+    privacyPolicyBtn: 'Política de Privacidad (Privacy Policy)',
   },
 };
+
+function PrivacyPolicyView({ onBack }) {
+  return (
+    <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-xl sm:p-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-6 w-6 text-emerald-400" />
+            <div>
+              <h1 className="text-xl font-bold text-white">개인정보처리방침 (Privacy Policy)</h1>
+              <p className="text-xs text-slate-400">S&amp;P 500 Earnings (S&amp;P 500 실시간 실적발표 허브)</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>앱으로 돌아가기</span>
+          </button>
+        </div>
+
+        <div className="space-y-6 text-sm leading-relaxed text-slate-300">
+          <p>
+            <strong>S&amp;P 500 Earnings</strong>(이하 &ldquo;본 앱&rdquo;)는 이용자의 개인정보 보호를 중요하게 생각하며,
+            관련 법령 및 Google Play 개발자 정책을 준수합니다. 본 방침은 앱 이용 과정에서 처리되는 정보의 범위와
+            보호 방법을 안내합니다.
+          </p>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-white">1. 수집 및 저장하는 정보</h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <strong>회원가입 및 서버 수집 없음:</strong> 본 앱은 별도의 회원가입이나 로그인 기능을 제공하지 않으며,
+                이용자의 성명, 전화번호, 이메일, 위치정보, 기기 고유식별자 등 개인정보를 외부 서버로 수집하거나 저장하지 않습니다.
+              </li>
+              <li>
+                <strong>기기 내 로컬 저장소(Local Storage) 이용:</strong> 이용자가 등록한 관심종목(Watchlist) 목록은
+                이용자 본인의 브라우저 및 기기 내부 저장소에만 보관되며, 외부 서버로 전송되지 않습니다. 이용자가 브라우저
+                데이터를 삭제하거나 앱을 제거하면 즉시 파기됩니다.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-white">2. 외부 API 연동 안내</h2>
+            <p>
+              본 앱의 실시간 종목 조회 및 AI 어닝콜 요약 기능 실행 시, 선택된 종목 티커와 공개된 실적 수치 정보만이
+              요약 생성을 위해 Google Gemini API로 전송됩니다. 이 과정에서 이용자 개인을 식별할 수 있는 정보는 전송되지 않습니다.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-white">3. 개인정보의 제3자 제공 및 광고</h2>
+            <p>
+              본 앱은 이용자의 개인정보를 제3자에게 판매하거나 제공하지 않으며, 별도의 맞춤형 광고 추적 SDK를 포함하지 않습니다.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-white">4. 문의처 (Contact)</h2>
+            <p>
+              개인정보 보호 및 서비스 이용과 관련한 문의 사항은 아래 연락처로 접수해 주시기 바랍니다.
+            </p>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 text-xs text-slate-300">
+              <p>앱 이름: S&amp;P 500 Earnings</p>
+              <p className="mt-1">
+                문의 이메일: <span className="font-medium text-emerald-400">{CONTACT_EMAIL}</span>
+              </p>
+            </div>
+          </section>
+
+          <div className="border-t border-slate-800 pt-4 text-xs text-slate-400">
+            시행일자 (Effective Date): 2026-12-01
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 function getTodayDateStr() {
   const now = new Date();
@@ -340,6 +430,9 @@ async function generateGeminiText(apiKey, prompt) {
 }
 
 export default function App() {
+  const [isPrivacyPage, setIsPrivacyPage] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname === '/privacy'
+  );
   const [lang, setLang] = useState('ko');
   const [todayStr, setTodayStr] = useState(() => getTodayDateStr());
   const [earnings, setEarnings] = useState(INITIAL_EARNINGS);
@@ -367,6 +460,27 @@ export default function App() {
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsPrivacyPage(window.location.pathname === '/privacy');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openPrivacyPage = (e) => {
+    if (e) e.preventDefault();
+    window.history.pushState({}, '', '/privacy');
+    setIsPrivacyPage(true);
+    window.scrollTo(0, 0);
+  };
+
+  const closePrivacyPage = () => {
+    window.history.pushState({}, '', '/');
+    setIsPrivacyPage(false);
+    window.scrollTo(0, 0);
+  };
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -679,6 +793,10 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
+  if (isPrivacyPage) {
+    return <PrivacyPolicyView onBack={closePrivacyPage} />;
+  }
+
   const renderCard = (item, keyPrefix) => {
     const liveStatus = resolveLiveStatus(item, todayStr);
     const isUpcoming = liveStatus === 'upcoming';
@@ -984,7 +1102,19 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
           </div>
         )}
 
-        <footer className="mt-8 text-center text-xs text-slate-500">{t.disclaimer}</footer>
+        <footer className="mt-8 space-y-2 border-t border-slate-900 pt-5 text-center text-xs text-slate-500">
+          <p>{t.disclaimer}</p>
+          <div>
+            <a
+              href="/privacy"
+              onClick={openPrivacyPage}
+              className="inline-flex items-center gap-1 text-slate-400 underline underline-offset-4 transition hover:text-emerald-300"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{t.privacyPolicyBtn}</span>
+            </a>
+          </div>
+        </footer>
       </div>
 
       {selectedItem && (
