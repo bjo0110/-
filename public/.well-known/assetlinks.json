@@ -1,8 +1,13 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "app.vercel.pi_livid_46.twa",
-        "sha256_cert_fingerprints": ["9F:5C:EF:E7:D4:76:0F:C6:DE:BC:58:A6:72:9E:43:29:33:99:FF:38:2D:07:B1:86:71:EF:22:2A:C8:37:46:05"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.pi_livid_46.twa",
+      "sha256_cert_fingerprints": [
+        "9F:5C:EF:E7:D4:76:0F:C6:DE:BC:58:A6:72:9E:43:29:33:99:FF:38:2D:07:B1:86:71:EF:22:2A:C8:37:46:05",
+        "06:2F:5F:43:0A:73:FB:90:C9:86:7F:89:40:F9:A2:37:D8:C5:A1:D9:E3:2E:92:C9:6E:F3:84:D0:E1:3E:16:93"
+      ]
+    }
+  }
+]
