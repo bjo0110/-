@@ -21,7 +21,7 @@ import { buildEarningsRecord, formatMoneyCompact } from './utils/earningsPipelin
 import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
-const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v1';
+const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
@@ -333,11 +333,12 @@ function getTodayDateStr() {
 function parseNumericMetric(val) {
   if (val === null || val === undefined || val === '' || val === '-') return null;
   if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-  const str = String(val).trim().replace(/[$,]/g, '');
-  if (!str || str === '-') return null;
+  const str = String(val).replace(/[\s$,]/g, '').trim();
+  if (!str || str === '-' || str.toUpperCase() === 'N/A') return null;
   const suffix = str.slice(-1).toUpperCase();
-  const numPart = Number(str.replace(/[BMK]$/i, ''));
+  const numPart = Number(str.replace(/[BMKT]$/i, ''));
   if (!Number.isFinite(numPart)) return null;
+  if (suffix === 'T') return numPart * 1e12;
   if (suffix === 'B') return numPart * 1e9;
   if (suffix === 'M') return numPart * 1e6;
   if (suffix === 'K') return numPart * 1e3;
@@ -371,15 +372,25 @@ function getActualMetricColorClass(actualNum, estimateNum, isPending) {
 }
 
 function normalizeFeedItem(item, todayStr) {
+  const epsEstNum = parseNumericMetric(item.epsEstimate ?? item.epsEst);
+  const epsActNum = parseNumericMetric(item.epsActual ?? item.epsAct);
+  const revEstNum = parseNumericMetric(item.revenueEstimate ?? item.revEst);
+  const revActNum = parseNumericMetric(item.revenueActual ?? item.revAct);
+
   const pipelineRecord = buildEarningsRecord({
     ...item,
     symbol: item.ticker,
     hour: item.timing,
-    epsEstimate: parseNumericMetric(item.epsEst),
-    epsActual: parseNumericMetric(item.epsAct),
-    revenueEstimate: parseNumericMetric(item.revEst),
-    revenueActual: parseNumericMetric(item.revAct),
+    epsEstimate: epsEstNum,
+    epsActual: epsActNum,
+    revenueEstimate: revEstNum,
+    revenueActual: revActNum,
   });
+
+  const finalEpsEst = pipelineRecord.epsEstimate ?? epsEstNum;
+  const finalEpsAct = pipelineRecord.epsActual ?? epsActNum;
+  const finalRevEst = pipelineRecord.revenueEstimate ?? revEstNum;
+  const finalRevAct = pipelineRecord.revenueActual ?? revActNum;
 
   const isAnnouncedOrPast =
     pipelineRecord.status === 'REPORTED' ||
@@ -396,13 +407,17 @@ function normalizeFeedItem(item, todayStr) {
   return {
     ...item,
     ...pipelineRecord,
+    epsEstimate: finalEpsEst,
+    epsActual: finalEpsAct,
+    revenueEstimate: finalRevEst,
+    revenueActual: finalRevAct,
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
-      (isAnnouncedOrPast && pipelineRecord.revenueActual === null) ||
-      pipelineRecord.revenueEstimate === null,
+      (isAnnouncedOrPast && finalRevAct === null) ||
+      finalRevEst === null,
   };
 }
 
@@ -439,17 +454,13 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
   }
 
-  const candidateModels = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-  ];
-
+  const candidateModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   let lastError = null;
 
   for (let i = 0; i < candidateModels.length; i += 1) {
     const model = candidateModels[i];
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       cleanKey
@@ -458,8 +469,8 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     const payload = {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: useSearch ? 0.15 : 0.35,
-        maxOutputTokens: 1600,
+        temperature: useSearch ? 0.1 : 0.35,
+        maxOutputTokens: 2048,
       },
     };
 
@@ -526,24 +537,25 @@ function writeCachedPatchEntries(entriesObj) {
     const prevCache = readCachedPatchMap();
     Object.entries(entriesObj).forEach(([sym, val]) => {
       if (!val || typeof val !== 'object') return;
-      const hasUsefulMetric =
-        val.epsActual !== null ||
-        val.revenueActual !== null ||
-        val.revenueEstimate !== null ||
-        val.epsEstimate !== null ||
-        (val.epsAct && val.epsAct !== '-') ||
-        (val.revAct && val.revAct !== '-') ||
-        (val.revEst && val.revEst !== '-');
+      const epsEst = parseNumericMetric(val.epsEstimate ?? val.epsEst);
+      const epsAct = parseNumericMetric(val.epsActual ?? val.epsAct);
+      const revEst = parseNumericMetric(val.revenueEstimate ?? val.revEst);
+      const revAct = parseNumericMetric(val.revenueActual ?? val.revAct);
 
-      if (!hasUsefulMetric) return;
+      if (epsEst === null && epsAct === null && revEst === null && revAct === null) {
+        return;
+      }
       const upper = sym.toUpperCase();
       prevCache[upper] = {
         ...(prevCache[upper] || {}),
-        ...val,
-        epsEst: val.epsEstimate ?? val.epsEst ?? prevCache[upper]?.epsEst,
-        epsAct: val.epsActual ?? val.epsAct ?? prevCache[upper]?.epsAct,
-        revEst: val.revenueEstimate ?? val.revEst ?? prevCache[upper]?.revEst,
-        revAct: val.revenueActual ?? val.revAct ?? prevCache[upper]?.revAct,
+        epsEstimate: epsEst ?? prevCache[upper]?.epsEstimate ?? null,
+        epsActual: epsAct ?? prevCache[upper]?.epsActual ?? null,
+        revenueEstimate: revEst ?? prevCache[upper]?.revenueEstimate ?? null,
+        revenueActual: revAct ?? prevCache[upper]?.revenueActual ?? null,
+        epsEst: epsEst ?? prevCache[upper]?.epsEst ?? '-',
+        epsAct: epsAct ?? prevCache[upper]?.epsAct ?? '-',
+        revEst: revEst ?? prevCache[upper]?.revEst ?? '-',
+        revAct: revAct ?? prevCache[upper]?.revAct ?? '-',
       };
     });
     localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
@@ -611,11 +623,11 @@ export default function App() {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
         return {};
       }
-      const batch = missingTickers.slice(0, 4);
+      const batch = missingTickers.slice(0, 6);
       const tickerInfoMap = new Map(
         earnings.map((e) => [
           (e.ticker || '').toUpperCase(),
-          { date: e.date, isUpcoming: e.date && e.date >= todayStr },
+          { company: e.company, date: e.date, isUpcoming: e.date && e.date >= todayStr },
         ])
       );
       const batchLabels = batch.map((sym) => {
@@ -624,25 +636,25 @@ export default function App() {
         attemptCountRef.current.set(upper, prevCount + 1);
         const info = tickerInfoMap.get(upper);
         if (!info) return upper;
-        const phase = info.isUpcoming ? 'UPCOMING - fetch consensus estimates' : 'REPORTED - fetch actuals & consensus estimates';
-        return `${upper} (date: ${info.date}, ${phase})`;
+        const phase = info.isUpcoming
+          ? 'UPCOMING - provide Wall Street consensus revenueEstimate & epsEstimate'
+          : 'REPORTED - provide actual epsActual, revenueActual, and consensus estimates';
+        return `${upper} (${info.company}, earnings date: ${info.date}, ${phase})`;
       });
 
-      const prompt = `Look up quarterly EPS and quarterly Revenue consensus estimates (and actual reported figures if the earnings date has already passed as of ${todayStr}) for these S&P 500 companies:
-${batchLabels.join(', ')}
+      const prompt = `Search Wall Street consensus quarterly Revenue & EPS estimates (and actual reported numbers if already released as of ${todayStr}) for:
+${batchLabels.join('\n')}
 
-Rules:
-- ALWAYS provide Wall Street consensus revenueEstimate and epsEstimate for both UPCOMING and REPORTED stocks.
-- For REPORTED stocks (earnings date <= ${todayStr}), also provide exact reported epsActual and revenueActual. For UPCOMING stocks, set epsActual and revenueActual to null.
-- Convert all revenue figures into raw USD numbers (e.g., $1.85B -> 1850000000, $420M -> 420000000).
-- Use null ONLY if a consensus estimate or actual figure genuinely does not exist.
-Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, no extra text):
+Strict JSON output rules:
+- You MUST include "revenueEstimate" (in raw USD, e.g. $2.45B -> 2450000000, $850M -> 850000000) and "epsEstimate" (in USD, e.g. 1.25) for every ticker.
+- If the earnings date has already passed and results are out, also fill "epsActual" and "revenueActual" (in raw USD). If upcoming, set "epsActual": null and "revenueActual": null.
+- Return ONLY raw JSON with no markdown code fences and no explanation text:
 {
   "TICKER": {
-    "epsEstimate": 0.79,
-    "epsActual": 0.85,
-    "revenueEstimate": 1820000000,
-    "revenueActual": 1850000000
+    "epsEstimate": 1.25,
+    "epsActual": null,
+    "revenueEstimate": 2450000000,
+    "revenueActual": null
   }
 }`;
 
@@ -652,8 +664,19 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
         if (!jsonMatch) return {};
         const parsed = JSON.parse(jsonMatch[0]);
 
-        writeCachedPatchEntries(parsed);
-        return parsed;
+        const normalizedMap = {};
+        Object.entries(parsed).forEach(([sym, val]) => {
+          if (!val || typeof val !== 'object') return;
+          normalizedMap[sym.toUpperCase()] = {
+            epsEstimate: parseNumericMetric(val.epsEstimate ?? val.epsEst),
+            epsActual: parseNumericMetric(val.epsActual ?? val.epsAct),
+            revenueEstimate: parseNumericMetric(val.revenueEstimate ?? val.revEst),
+            revenueActual: parseNumericMetric(val.revenueActual ?? val.revAct),
+          };
+        });
+
+        writeCachedPatchEntries(normalizedMap);
+        return normalizedMap;
       } catch {
         return {};
       }
@@ -894,7 +917,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
-  // 발표완료(집계중) + 발표완료 매출/예상치 누락 + 발표예정 매출/EPS 예상치 누락 순차 보완
+  // 1회 호출에 6종목 묶음 조회 + 4.5초 간격
   useEffect(() => {
     if (!apiKey) return;
 
@@ -924,7 +947,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
 
     const uniqueTargets = [
       ...new Set([...pendingFirst, ...reportedMissingMetrics, ...upcomingMissingEstimates]),
-    ].slice(0, 4);
+    ].slice(0, 6);
 
     if (uniqueTargets.length === 0) return;
 
@@ -941,6 +964,10 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
             if (!p) return item;
             return {
               ...item,
+              epsEstimate: p.epsEstimate ?? item.epsEstimate,
+              epsActual: p.epsActual ?? item.epsActual,
+              revenueEstimate: p.revenueEstimate ?? item.revenueEstimate,
+              revenueActual: p.revenueActual ?? item.revenueActual,
               epsEst: p.epsEstimate ?? item.epsEst,
               epsAct: p.epsActual ?? item.epsAct,
               revEst: p.revenueEstimate ?? item.revEst,
@@ -950,7 +977,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
         );
       }
       setBatchTick((prev) => prev + 1);
-    }, 1500);
+    }, 4500);
 
     return () => {
       cancelled = true;
