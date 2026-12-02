@@ -14,6 +14,7 @@ import {
   Star,
   ShieldCheck,
   ArrowLeft,
+  Megaphone,
 } from 'lucide-react';
 import { SP500_ALL_CONSTITUENTS } from './sp500All';
 import { AUTO_EARNINGS_FEED } from './earningsFeed';
@@ -67,6 +68,9 @@ const UI_TEXT = {
     pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
+    noticeTitle: '공지 · 실적 수치 반영 안내',
+    noticeBody:
+      '새로고침하거나 앱을 재시작하면 아직 반영되지 않은 EPS·매출 수치가 차례대로 다시 조회 시도됩니다. 반영된 수치는 기기에 저장되며, API 요청 한도(429) 도달 시 잠시 대기 후 다시 시도됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -109,6 +113,9 @@ const UI_TEXT = {
     pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
+    noticeTitle: 'Notice · Earnings Metrics Sync',
+    noticeBody:
+      'Refreshing or restarting the app sequentially retries fetching unpopulated EPS and revenue figures. Fetched figures are saved locally, and requests pause briefly if rate limit (429) is reached.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -151,6 +158,9 @@ const UI_TEXT = {
     pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
+    noticeTitle: 'お知らせ · 決算数値の反映について',
+    noticeBody:
+      '更新やアプリ再起動を行うと、未反映のEPS・売上数値が順番に再取得されます。取得した数値は端末に保存され、リクエスト上限(429)に達した場合は少し待ってから再試行されます。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -193,6 +203,9 @@ const UI_TEXT = {
     pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
+    noticeTitle: '公告 · 财报数据同步说明',
+    noticeBody:
+      '刷新页面或重启应用时，尚未更新的 EPS 与营收数据会按顺序重新尝试查询。已获取的数据会保存在本地，若触发请求限制(429)请稍后再试。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -235,6 +248,9 @@ const UI_TEXT = {
     pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
+    noticeTitle: 'Aviso · Actualización de métricas',
+    noticeBody:
+      'Al actualizar o reiniciar la aplicación, se reintenta en orden la consulta de métricas de BPA e ingresos pendientes. Los datos obtenidos se guardan localmente y, si se alcanza el límite (429), deberá esperar un momento.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -824,7 +840,6 @@ export default function App() {
 
   const curated = useMemo(() => curateEarningsList(earnings, todayStr), [earnings, todayStr]);
 
-  // 새로고침/재시작 시 미반영된 EPS/매출 수치를 1회 가볍게 확인·반영
   useEffect(() => {
     if (!apiKey || initialReloadSyncDoneRef.current) return;
     if (Date.now() < quotaCooldownUntil) return;
@@ -1526,6 +1541,14 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{t.refreshAll}</span>
               </button>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/25 bg-sky-950/25 px-3.5 py-2.5 text-xs text-sky-200">
+            <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+            <div>
+              <span className="font-semibold text-sky-300">{t.noticeTitle}: </span>
+              <span>{t.noticeBody}</span>
             </div>
           </div>
         </section>
