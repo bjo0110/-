@@ -23,6 +23,9 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
+const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v1';
+const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_SUMMARY_CACHE_ITEMS = 40;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
@@ -476,7 +479,48 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
-async function generateSummaryViaProxy(prompt) {
+function buildSummaryCacheKey(item, lang) {
+  return [
+    String(item.ticker || '').toUpperCase(),
+    item.date || '',
+    item.status || '',
+    lang || 'ko',
+    item.epsEst ?? '-',
+    item.epsAct ?? '-',
+    item.revEst ?? '-',
+    item.revAct ?? '-',
+  ].join('|');
+}
+
+function readCachedSummary(cacheKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SUMMARY_CACHE_STORAGE_KEY) || '{}');
+    const entry = raw[cacheKey];
+    if (!entry || !entry.text) return null;
+    if (Date.now() - Number(entry.savedAt || 0) > SUMMARY_CACHE_TTL_MS) {
+      return null;
+    }
+    return entry.text;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSummary(cacheKey, text) {
+  if (!cacheKey || !text) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(SUMMARY_CACHE_STORAGE_KEY) || '{}');
+    raw[cacheKey] = { text, savedAt: Date.now() };
+    const entries = Object.entries(raw)
+      .sort((a, b) => Number(b[1]?.savedAt || 0) - Number(a[1]?.savedAt || 0))
+      .slice(0, MAX_SUMMARY_CACHE_ITEMS);
+    localStorage.setItem(SUMMARY_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function generateSummaryViaProxy(prompt, forceRefresh = false) {
   if (!PROXY_URL) {
     throw new Error('VITE_API_PROXY_URL이 설정되지 않았습니다.');
   }
@@ -497,6 +541,7 @@ async function generateSummaryViaProxy(prompt) {
       signal: controller.signal,
       body: JSON.stringify({
         prompt,
+        forceRefresh,
         preferredModels: ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'],
       }),
     });
@@ -506,7 +551,7 @@ async function generateSummaryViaProxy(prompt) {
 
     if (!res.ok) {
       if (res.status === 429) {
-        quotaCooldownUntil = Date.now() + 45000;
+        quotaCooldownUntil = Date.now() + 60000;
       }
       throw new Error(data?.error || `요약 프록시 오류 (HTTP ${res.status})`);
     }
@@ -1128,12 +1173,22 @@ export default function App() {
     }
   };
 
-  const handleOpenSummary = async (item) => {
+  const handleOpenSummary = async (item, forceRefresh = false) => {
     const liveItem = item?.detailedStatus ? item : normalizeFeedItem(item, todayStr);
     setSelectedItem(liveItem);
-    setSummaryText('');
     setSummaryError('');
 
+    const cacheKey = buildSummaryCacheKey(liveItem, lang);
+    if (!forceRefresh) {
+      const cachedText = readCachedSummary(cacheKey);
+      if (cachedText) {
+        setSummaryText(cachedText);
+        setIsSummarizing(false);
+        return;
+      }
+    }
+
+    setSummaryText('');
     if (!PROXY_URL) {
       setSummaryError(t.noProxyUrl);
       return;
@@ -1150,30 +1205,29 @@ export default function App() {
       };
       const targetLang = langNames[lang] || 'Korean (한국어)';
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), GICS Sector: ${liveItem.sector}, Earnings Date: ${liveItem.date} (${liveItem.timing}), Reference Date: ${todayStr}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Revenue Est: ${liveItem.revEst}, Revenue Act: ${liveItem.revAct}.`;
+      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date} (${liveItem.timing}), Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
       const prompt =
         liveItem.status === 'reported'
-          ? `You are a senior Wall Street equity research analyst. Analyze the earnings release and earnings call takeaways for the following company using both the exact figures provided below and your institutional knowledge of the company's business segments, margin structure, and management strategy:
+          ? `You are an equity research analyst. Summarize the earnings release and call takeaways for:
 ${metricsContext}
-
-Write a detailed, well-structured earnings call analysis strictly in ${targetLang} covering these 5 sections with specific bullet points:
-1. [실적 핵심 수치 및 컨센서스 대비 해석] (Analyze the reported EPS ${liveItem.epsAct} vs Est ${liveItem.epsEst} and Revenue ${liveItem.revAct} vs Est ${liveItem.revEst})
-2. [핵심 사업부별 매출 동인 및 수요 흐름] (Break down key operating segments, pricing vs volume dynamics, and end-market demand)
-3. [경영진 어닝콜 핵심 전략 및 마진 포인트] (Operating margin drivers, cost discipline, CapEx / AI / R&D capital allocation priorities)
-4. [차기 분기 가이던스 및 중장기 체크포인트] (Key forward-looking indicators, backlog/order trends, and guidance sensitivity)
-5. [월가 애널리스트 Q&A 핵심 쟁점 및 리스크] (Main institutional investor questions, competitive threats, macro/FX/tariff headwinds)`
-          : `You are a senior Wall Street equity research analyst. Prepare a comprehensive earnings call preview for the following company using the consensus figures provided below and your institutional knowledge of the company's business segments and strategic catalysts:
+Write concisely in ${targetLang} with 5 bullet sections:
+1. [실적 핵심 수치 및 컨센서스 대비 해석]
+2. [핵심 사업부별 매출 동인 및 수요 흐름]
+3. [경영진 어닝콜 핵심 전략 및 마진 포인트]
+4. [차기 분기 가이던스 및 중장기 체크포인트]
+5. [월가 애널리스트 Q&A 핵심 쟁점 및 리스크]`
+          : `You are an equity research analyst. Prepare a concise earnings preview for:
 ${metricsContext}
+Write concisely in ${targetLang} with 5 bullet sections:
+1. [컨센서스 기대치 및 실적 눈높이 분석]
+2. [핵심 사업부별 관전 포인트]
+3. [경영진 어닝콜 주요 주목 발언 예상]
+4. [가이던스 상향/하향 시나리오]
+5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점]`;
 
-Write a detailed, well-structured earnings preview strictly in ${targetLang} covering these 5 sections with specific bullet points:
-1. [컨센서스 기대치 및 실적 눈높이 분석] (Evaluate EPS Est ${liveItem.epsEst} and Revenue Est ${liveItem.revEst} relative to seasonal and industry expectations)
-2. [핵심 사업부별 관전 포인트] (Which segments and KPIs institutional investors will scrutinize first)
-3. [경영진 어닝콜 주요 주목 발언 예상] (Key strategic themes around margins, pricing power, CapEx, and demand visibility)
-4. [가이던스 상향/하향 시나리오] (What guidance metrics will trigger positive or negative post-earnings stock reaction)
-5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점] (Macro headwinds, cost pressures, and key questions expected on the call)`;
-
-      const result = await generateSummaryViaProxy(prompt);
+      const result = await generateSummaryViaProxy(prompt, forceRefresh);
+      writeCachedSummary(cacheKey, result);
       setSummaryText(result);
     } catch (err) {
       setSummaryError(
@@ -1183,13 +1237,6 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
       setIsSummarizing(false);
     }
   };
-
-  useEffect(() => {
-    if (selectedItem) {
-      handleOpenSummary(selectedItem);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang]);
 
   if (isPrivacyPage) {
     return <PrivacyPolicyView onBack={closePrivacyPage} />;
@@ -1606,7 +1653,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
               <button
                 type="button"
                 disabled={isSummarizing}
-                onClick={() => handleOpenSummary(selectedItem)}
+                onClick={() => handleOpenSummary(selectedItem, true)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
