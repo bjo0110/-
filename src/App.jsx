@@ -68,9 +68,9 @@ const UI_TEXT = {
     pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
-    noticeTitle: '공지 · 발표완료 실적(EPS·매출) 순차 반영 안내',
+    noticeTitle: '공지 · 실적 수치 반영 안내',
     noticeBody:
-      '새로고침하거나 앱을 재시작하면 발표완료 종목 중 EPS·매출 예상/실제 수치가 비어 있는 항목을 차례대로 다시 조회 시도합니다. 조회된 수치는 기기에 저장되며, 실적발표 조회 시에도 EPS·매출 예상/실제가 함께 반영됩니다.',
+      '새로고침하거나 앱을 재시작하면 아직 반영되지 않은 EPS·매출 수치가 차례대로 다시 조회 시도됩니다. 반영된 수치는 기기에 저장되며, API 요청 한도(429) 도달 시 잠시 대기 후 다시 시도됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -113,9 +113,9 @@ const UI_TEXT = {
     pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
-    noticeTitle: 'Notice · Sequential Sync for Reported EPS & Revenue',
+    noticeTitle: 'Notice · Earnings Metrics Sync',
     noticeBody:
-      'Refreshing or restarting the app sequentially retries fetching missing EPS and revenue estimates/actuals for reported stocks. Fetched metrics are saved locally, and live lookups populate both EPS and revenue estimates & actuals.',
+      'Refreshing or restarting the app sequentially retries fetching unpopulated EPS and revenue figures. Fetched figures are saved locally, and requests pause briefly if rate limit (429) is reached.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -158,9 +158,9 @@ const UI_TEXT = {
     pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
-    noticeTitle: 'お知らせ · 発表済銘柄のEPS・売上 順次反映',
+    noticeTitle: 'お知らせ · 決算数値の反映について',
     noticeBody:
-      '更新やアプリ再起動を行うと、発表済銘柄のうち未反映のEPS・売上（予想/実績）が順番に再取得されます。取得した数値は端末に保存され、リアルタイム検索でもEPS・売上の予想と実績がまとめて反映されます。',
+      '更新やアプリ再起動を行うと、未反映のEPS・売上数値が順番に再取得されます。取得した数値は端末に保存され、リクエスト上限(429)に達した場合は少し待ってから再試行されます。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -203,9 +203,9 @@ const UI_TEXT = {
     pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
-    noticeTitle: '公告 · 已发布财报 EPS 与营收顺次同步',
+    noticeTitle: '公告 · 财报数据同步说明',
     noticeBody:
-      '刷新页面或重启应用时，已发布股票中缺失的 EPS 与营收预期/实际数值会按顺序重新查询。获取的数据保存在本地，实时查询也会一并填入 EPS 与营收的预期及实际值。',
+      '刷新页面或重启应用时，尚未更新的 EPS 与营收数据会按顺序重新尝试查询。已获取的数据会保存在本地，若触发请求限制(429)请稍后再试。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -248,9 +248,9 @@ const UI_TEXT = {
     pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
-    noticeTitle: 'Aviso · Sincronización secuencial de BPA e ingresos reportados',
+    noticeTitle: 'Aviso · Actualización de métricas',
     noticeBody:
-      'Al actualizar o reiniciar la app, se reintenta en orden obtener los valores faltantes de BPA e ingresos (estimados y reales) de las empresas reportadas. Se guardan localmente y las consultas en vivo reflejan ambos indicadores.',
+      'Al actualizar o reiniciar la aplicación, se reintenta en orden la consulta de métricas de BPA e ingresos pendientes. Los datos obtenidos se guardan localmente y, si se alcanza el límite (429), deberá esperar un momento.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -430,16 +430,13 @@ function normalizeFeedItem(item, todayStr) {
     epsActual: finalEpsAct,
     revenueEstimate: finalRevEst,
     revenueActual: finalRevAct,
-    epsEst: finalEpsEst !== null && finalEpsEst !== undefined ? finalEpsEst : item.epsEst ?? '-',
-    epsAct: finalEpsAct !== null && finalEpsAct !== undefined ? finalEpsAct : item.epsAct ?? '-',
-    revEst: finalRevEst !== null && finalRevEst !== undefined ? finalRevEst : item.revEst ?? '-',
-    revAct: finalRevAct !== null && finalRevAct !== undefined ? finalRevAct : item.revAct ?? '-',
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
-      (isAnnouncedOrPast && (finalRevAct === null || finalRevEst === null || finalEpsAct === null || finalEpsEst === null)),
+      (isAnnouncedOrPast && finalRevAct === null) ||
+      finalRevEst === null,
   };
 }
 
@@ -683,8 +680,8 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const attemptCountRef = useRef(new Map());
-  const [queueStep, setQueueStep] = useState(0);
+  const checkedOnReloadRef = useRef(new Set());
+  const initialReloadSyncDoneRef = useRef(false);
 
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -843,17 +840,14 @@ export default function App() {
 
   const curated = useMemo(() => curateEarningsList(earnings, todayStr), [earnings, todayStr]);
 
-  // 새로고침/재시작 시 발표완료 종목 전체의 미반영 EPS·매출 예상/실제를 차례대로 재조회
   useEffect(() => {
-    if (!apiKey) return;
+    if (!apiKey || initialReloadSyncDoneRef.current) return;
     if (Date.now() < quotaCooldownUntil) return;
 
-    const pendingReportedQueue = curated.reported
+    const missingReported = curated.reported
       .filter((item) => {
         const upper = (item.ticker || '').toUpperCase();
-        if (!upper) return false;
-        const attempts = attemptCountRef.current.get(upper) || 0;
-        if (attempts >= 2) return false;
+        if (!upper || checkedOnReloadRef.current.has(upper)) return false;
         return (
           item.epsEstimate === null ||
           item.epsActual === null ||
@@ -863,31 +857,32 @@ export default function App() {
       })
       .map((item) => item.ticker.toUpperCase());
 
-    if (pendingReportedQueue.length === 0) return;
+    if (missingReported.length === 0) {
+      initialReloadSyncDoneRef.current = true;
+      return;
+    }
 
-    const batch = pendingReportedQueue.slice(0, 2);
-    batch.forEach((sym) => {
-      attemptCountRef.current.set(sym, (attemptCountRef.current.get(sym) || 0) + 1);
-    });
+    initialReloadSyncDoneRef.current = true;
+    const targets = missingReported.slice(0, 2);
+    targets.forEach((sym) => checkedOnReloadRef.current.add(sym));
 
-    let cancelled = false;
     const timer = setTimeout(async () => {
-      if (cancelled || Date.now() < quotaCooldownUntil) return;
+      if (Date.now() < quotaCooldownUntil) return;
 
       const infoMap = new Map(
         curated.reported.map((e) => [(e.ticker || '').toUpperCase(), e])
       );
-      const batchLines = batch.map((sym) => {
+      const batchLines = targets.map((sym) => {
         const info = infoMap.get(sym);
         return info
           ? `${sym} (${info.company}, earnings date: ${info.date}, REPORTED)`
           : `${sym} (REPORTED)`;
       });
 
-      const prompt = `Search Wall Street consensus estimates and actual reported quarterly EPS & Revenue as of ${todayStr} for these REPORTED earnings stocks:
+      const prompt = `Search Wall Street consensus estimates and actual reported quarterly EPS & Revenue as of ${todayStr} for:
 ${batchLines.join('\n')}
 
-Return ONLY raw JSON (no markdown fences, no explanation) with numeric USD values (e.g., $2.45B -> 2450000000):
+Return ONLY raw JSON (no markdown fences, no explanation):
 {
   "TICKER": {
     "epsEstimate": 1.25,
@@ -916,19 +911,12 @@ Return ONLY raw JSON (no markdown fences, no explanation) with numeric USD value
 
         applyPatchedMetrics(normalizedMap);
       } catch {
-        // 429 또는 일시 오류 시 쿨다운 후 다음 기회 대기
-      } finally {
-        if (!cancelled) {
-          setQueueStep((prev) => prev + 1);
-        }
+        // 429 또는 일시 오류 시 조용히 종료
       }
-    }, queueStep === 0 ? 1500 : 4000);
+    }, 1500);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [apiKey, curated.reported, todayStr, applyPatchedMetrics, queueStep]);
+    return () => clearTimeout(timer);
+  }, [apiKey, curated.reported, todayStr, applyPatchedMetrics]);
 
   const coreTickersSet = useMemo(
     () => new Set(curated.combined.map((item) => item.ticker.toUpperCase())),
@@ -1163,12 +1151,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
         },
       });
 
-      setEarnings((prev) => {
-        const filteredPrev = prev.filter(
-          (item) => (item.ticker || '').toUpperCase() !== upperTicker
-        );
-        return [normalized, ...filteredPrev];
-      });
+      setEarnings((prev) => [normalized, ...prev]);
       if (statusFilter === 'watchlist') {
         setStatusFilter('all');
       }
@@ -1543,8 +1526,8 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   }
                   cachedResolvedModelsList = null;
                   quotaCooldownUntil = 0;
-                  attemptCountRef.current.clear();
-                  setQueueStep(0);
+                  checkedOnReloadRef.current.clear();
+                  initialReloadSyncDoneRef.current = false;
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
