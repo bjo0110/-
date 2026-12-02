@@ -368,7 +368,6 @@ function normalizeFeedItem(item, todayStr) {
     revenueActual: parseNumericMetric(item.revAct),
   });
 
-  // 기존 필터 호환용 ('upcoming' | 'reported') + 세부 3단계 상태('UPCOMING' | 'ANNOUNCED_PENDING' | 'REPORTED')
   const isAnnouncedOrPast =
     pipelineRecord.status === 'REPORTED' ||
     pipelineRecord.status === 'ANNOUNCED_PENDING' ||
@@ -387,9 +386,11 @@ function normalizeFeedItem(item, todayStr) {
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
+    // 발표 후 매출 실제 누락 + 발표 전 매출 예상 누락까지 모두 자동 보완 대상에 포함
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
-      (isAnnouncedOrPast && pipelineRecord.revenueActual === null),
+      (isAnnouncedOrPast && pipelineRecord.revenueActual === null) ||
+      pipelineRecord.revenueEstimate === null,
   };
 }
 
@@ -420,16 +421,15 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
-async function generateGeminiText(apiKey, prompt) {
+async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
   const cleanKey = (apiKey || '').trim();
   if (!cleanKey) {
     throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
   }
 
   const candidateModels = [
-    'gemini-3.8-flash',
-    'gemini-3.5-flash-lite',
     'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
   ];
 
   let lastError = null;
@@ -437,24 +437,30 @@ async function generateGeminiText(apiKey, prompt) {
   for (let i = 0; i < candidateModels.length; i += 1) {
     const model = candidateModels[i];
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       cleanKey
     )}`;
+
+    const payload = {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: useSearch ? 0.15 : 0.35,
+        maxOutputTokens: 1600,
+      },
+    };
+
+    if (useSearch) {
+      payload.tools = [{ google_search: {} }];
+    }
 
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.35,
-            maxOutputTokens: 1600,
-          },
-        }),
+        body: JSON.stringify(payload),
       });
 
       clearTimeout(timeoutId);
@@ -480,11 +486,16 @@ async function generateGeminiText(apiKey, prompt) {
     } catch (err) {
       clearTimeout(timeoutId);
       if (err?.name === 'AbortError') {
-        lastError = new Error(`${model} 응답 시간 초과 (10초)`);
+        lastError = new Error(`${model} 응답 시간 초과`);
       } else {
         lastError = err;
       }
     }
+  }
+
+  // Google Search 그라운딩 호출이 한도나 설정 문제로 실패하면 검색 없이 자동 폴백
+  if (useSearch) {
+    return generateGeminiText(apiKey, prompt, { useSearch: false });
   }
 
   throw lastError || new Error('AI 요약 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.');
@@ -534,19 +545,22 @@ export default function App() {
     return INITIAL_EARNINGS.map((item) => {
       const ticker = (item.ticker || '').toUpperCase();
       const patch = cachedPatch[ticker];
-      return patch ? { ...item, ...patch, symbol: ticker, hour: item.timing } : { ...item, symbol: ticker, hour: item.timing };
+      return patch
+        ? { ...item, ...patch, symbol: ticker, hour: item.timing }
+        : { ...item, symbol: ticker, hour: item.timing };
     });
   }, []);
 
-  // 2차 매출·실적 수치 보완 함수 (집계중이거나 매출이 비어 있는 종목만 최대 8개 배치 조회)
+  // 2차 매출·실적 수치 실시간 검색 보완 함수 (집계중이거나 매출 예상/실제가 비어 있는 종목 최대 8개 배치 조회)
   const fetchRevenuePatchFn = useCallback(
     async (missingTickers) => {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
         return {};
       }
       const batch = missingTickers.slice(0, 8);
-      const prompt = `As of ${todayStr}, provide the latest quarterly reported EPS and Revenue (in raw USD numbers, e.g. 1850000000 for $1.85B, or null if not yet officially released) for these tickers: ${batch.join(', ')}.
-Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences):
+      const prompt = `Search the latest quarterly earnings results and Wall Street revenue/EPS consensus estimates as of ${todayStr} for these S&P 500 tickers: ${batch.join(', ')}.
+Convert all revenue values into raw USD numbers (for example, $1.85B -> 1850000000, $420M -> 420000000). Use null ONLY if the figure has genuinely not been released or estimated yet.
+Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, no commentary):
 {
   "TICKER": {
     "epsEstimate": 0.79,
@@ -558,23 +572,29 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences):
 }`;
 
       try {
-        const text = await generateGeminiText(apiKey, prompt);
+        const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
         const jsonMatch = text.match(/\{[\s\S]*\}/);
         if (!jsonMatch) return {};
         const parsed = JSON.parse(jsonMatch[0]);
 
-        // 유효하게 확보된 수치만 로컬 캐시에 누적 저장
         try {
           const prevCache = JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
           Object.entries(parsed).forEach(([sym, val]) => {
-            if (val && (val.epsActual !== null || val.revenueActual !== null || val.revenueEstimate !== null)) {
-              prevCache[sym.toUpperCase()] = {
-                ...(prevCache[sym.toUpperCase()] || {}),
+            if (
+              val &&
+              (val.epsActual !== null ||
+                val.revenueActual !== null ||
+                val.revenueEstimate !== null ||
+                val.epsEstimate !== null)
+            ) {
+              const upper = sym.toUpperCase();
+              prevCache[upper] = {
+                ...(prevCache[upper] || {}),
                 ...val,
-                epsEst: val.epsEstimate ?? prevCache[sym.toUpperCase()]?.epsEst,
-                epsAct: val.epsActual ?? prevCache[sym.toUpperCase()]?.epsAct,
-                revEst: val.revenueEstimate ?? prevCache[sym.toUpperCase()]?.revEst,
-                revAct: val.revenueActual ?? prevCache[sym.toUpperCase()]?.revAct,
+                epsEst: val.epsEstimate ?? prevCache[upper]?.epsEst,
+                epsAct: val.epsActual ?? prevCache[upper]?.epsAct,
+                revEst: val.revenueEstimate ?? prevCache[upper]?.revEst,
+                revAct: val.revenueActual ?? prevCache[upper]?.revAct,
               };
             }
           });
@@ -818,7 +838,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences):
 
     setIsSearching(true);
     try {
-      const prompt = `Provide quarterly earnings schedule and consensus/reported figures for S&P 500 stock "${rawQuery}" relative to current date ${todayStr}.
+      const prompt = `Search the latest quarterly earnings schedule, consensus estimates, and reported EPS & Revenue figures for S&P 500 stock "${rawQuery}" relative to current date ${todayStr}.
 Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 {
   "ticker": "UPPERCASE TICKER",
@@ -834,7 +854,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
   "surprise": "string e.g. +4.2% or -"
 }`;
 
-      const text = await generateGeminiText(apiKey, prompt);
+      const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
         throw new Error('응답에서 종목 JSON 형식을 파싱하지 못했습니다.');
@@ -916,7 +936,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
 4. [가이던스 상향/하향 시나리오] (What guidance metrics will trigger positive or negative post-earnings stock reaction)
 5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점] (Macro headwinds, cost pressures, and key questions expected on the call)`;
 
-      const result = await generateGeminiText(apiKey, prompt);
+      const result = await generateGeminiText(apiKey, prompt, { useSearch: true });
       setSummaryText(result);
     } catch (err) {
       setSummaryError(
