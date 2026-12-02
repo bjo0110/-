@@ -27,7 +27,7 @@ const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 
-let cachedResolvedModelName = null;
+let cachedResolvedModelsList = null;
 
 const UI_TEXT = {
   ko: {
@@ -451,15 +451,17 @@ function curateEarningsList(items, todayStr) {
 }
 
 function isExcludedModelName(name = '') {
-  return /(?:^|[-_])(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
+  return /(?:^|[-_])(tts|audio|image|imagen|veo|lyria|robotics|computer-use|antigravity|deep-research|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
     String(name).replace(/^models\//, '')
   );
 }
 
-async function resolveAvailableGeminiModel(apiKey) {
-  if (cachedResolvedModelName && !isExcludedModelName(cachedResolvedModelName)) {
-    return cachedResolvedModelName;
+async function resolveCandidateGeminiModels(apiKey) {
+  if (Array.isArray(cachedResolvedModelsList) && cachedResolvedModelsList.length > 0) {
+    return cachedResolvedModelsList;
   }
+
+  const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
 
   try {
     const res = await fetch(
@@ -467,20 +469,16 @@ async function resolveAvailableGeminiModel(apiKey) {
         apiKey
       )}`
     );
-    if (!res.ok) return null;
+    if (!res.ok) return fallbackList;
     const data = await res.json().catch(() => ({}));
     const models = Array.isArray(data?.models) ? data.models : [];
 
-    const candidates = models
+    const discovered = models
       .filter((m) => {
         const cleanName = String(m?.name || '').replace(/^models\//, '');
-        if (!cleanName || !/^gemini-/i.test(cleanName)) return false;
-        if (isExcludedModelName(cleanName)) return false;
+        if (!cleanName || isExcludedModelName(cleanName)) return false;
         const methods = m?.supportedGenerationMethods;
-        if (Array.isArray(methods) && methods.length > 0) {
-          return methods.includes('generateContent');
-        }
-        return true;
+        return Array.isArray(methods) && methods.includes('generateContent');
       })
       .map((m) => String(m.name).replace(/^models\//, ''));
 
@@ -488,25 +486,25 @@ async function resolveAvailableGeminiModel(apiKey) {
       'gemini-2.5-flash',
       'gemini-2.5-flash-lite',
       'gemini-2.0-flash',
-      'gemini-2.0-flash-lite',
-      'gemini-1.5-flash',
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
     ];
 
-    for (const pref of preferredOrder) {
-      if (candidates.includes(pref)) {
-        cachedResolvedModelName = pref;
-        return pref;
-      }
-    }
+    const ordered = [];
+    preferredOrder.forEach((p) => {
+      if (discovered.includes(p)) ordered.push(p);
+    });
+    discovered.forEach((d) => {
+      if (!ordered.includes(d)) ordered.push(d);
+    });
+    fallbackList.forEach((f) => {
+      if (!ordered.includes(f)) ordered.push(f);
+    });
 
-    if (candidates.length > 0) {
-      cachedResolvedModelName = candidates[0];
-      return candidates[0];
-    }
-
-    return null;
+    cachedResolvedModelsList = ordered;
+    return ordered;
   } catch {
-    return null;
+    return fallbackList;
   }
 }
 
@@ -516,17 +514,7 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
   }
 
-  const candidateModels = [];
-  const discoveredModel = await resolveAvailableGeminiModel(cleanKey);
-  if (discoveredModel && !isExcludedModelName(discoveredModel)) {
-    candidateModels.push(discoveredModel);
-  }
-  ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].forEach((m) => {
-    if (!candidateModels.includes(m)) {
-      candidateModels.push(m);
-    }
-  });
-
+  const candidateModels = await resolveCandidateGeminiModels(cleanKey);
   let lastError = null;
 
   for (let i = 0; i < candidateModels.length; i += 1) {
@@ -562,11 +550,11 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 404 && cachedResolvedModelName === model) {
-          cachedResolvedModelName = null;
-        }
         const apiMessage = data?.error?.message || `HTTP ${res.status}`;
         lastError = new Error(`Gemini API 오류 (${model} / ${res.status}): ${apiMessage}`);
+        if (res.status === 404) {
+          continue;
+        }
         continue;
       }
 
@@ -1496,7 +1484,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   } catch {
                     // ignore
                   }
-                  cachedResolvedModelName = null;
+                  cachedResolvedModelsList = null;
                   attemptCountRef.current.clear();
                   setBatchTick(0);
                   setTodayStr(getTodayDateStr());
