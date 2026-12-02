@@ -27,6 +27,8 @@ const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 
+let cachedResolvedModelName = null;
+
 const UI_TEXT = {
   ko: {
     title: 'S&P 500 실시간 실적발표 허브',
@@ -448,7 +450,20 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
+function isTextCapableGeminiModelName(name = '') {
+  const clean = String(name).replace(/^models\//, '').toLowerCase();
+  if (!clean.includes('gemini')) return false;
+  if (/(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)/i.test(clean)) {
+    return false;
+  }
+  return true;
+}
+
 async function resolveAvailableGeminiModel(apiKey) {
+  if (cachedResolvedModelName) {
+    return cachedResolvedModelName;
+  }
+
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
@@ -458,13 +473,37 @@ async function resolveAvailableGeminiModel(apiKey) {
     if (!res.ok) return null;
     const data = await res.json().catch(() => ({}));
     const models = Array.isArray(data?.models) ? data.models : [];
-    const matched = models.find(
-      (m) =>
-        Array.isArray(m.supportedGenerationMethods) &&
-        m.supportedGenerationMethods.includes('generateContent') &&
-        /gemini/i.test(m.name || '')
-    );
-    return matched ? matched.name.replace(/^models\//, '') : null;
+
+    const textModels = models
+      .filter(
+        (m) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          isTextCapableGeminiModelName(m.name)
+      )
+      .map((m) => m.name.replace(/^models\//, ''));
+
+    const preferredOrder = [
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
+      'gemini-2.0-flash-lite',
+      'gemini-1.5-flash',
+    ];
+
+    for (const pref of preferredOrder) {
+      if (textModels.includes(pref)) {
+        cachedResolvedModelName = pref;
+        return pref;
+      }
+    }
+
+    if (textModels.length > 0) {
+      cachedResolvedModelName = textModels[0];
+      return textModels[0];
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -476,11 +515,16 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
   }
 
-  const candidateModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const candidateModels = [];
   const discoveredModel = await resolveAvailableGeminiModel(cleanKey);
-  if (discoveredModel && !candidateModels.includes(discoveredModel)) {
-    candidateModels.unshift(discoveredModel);
+  if (discoveredModel) {
+    candidateModels.push(discoveredModel);
   }
+  ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].forEach((m) => {
+    if (!candidateModels.includes(m)) {
+      candidateModels.push(m);
+    }
+  });
 
   let lastError = null;
 
@@ -517,6 +561,9 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 404 && cachedResolvedModelName === model) {
+          cachedResolvedModelName = null;
+        }
         const apiMessage = data?.error?.message || `HTTP ${res.status}`;
         lastError = new Error(`Gemini API 오류 (${model} / ${res.status}): ${apiMessage}`);
         continue;
@@ -1452,6 +1499,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   } catch {
                     // ignore
                   }
+                  cachedResolvedModelName = null;
                   attemptCountRef.current.clear();
                   setBatchTick(0);
                   setTodayStr(getTodayDateStr());
