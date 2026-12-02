@@ -28,6 +28,7 @@ const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 
 let cachedResolvedModelsList = null;
+let quotaCooldownUntil = 0;
 
 const UI_TEXT = {
   ko: {
@@ -461,7 +462,7 @@ async function resolveCandidateGeminiModels(apiKey) {
     return cachedResolvedModelsList;
   }
 
-  const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
   try {
     const res = await fetch(
@@ -485,7 +486,6 @@ async function resolveCandidateGeminiModels(apiKey) {
     const preferredOrder = [
       'gemini-2.5-flash',
       'gemini-2.5-flash-lite',
-      'gemini-2.0-flash',
       'gemini-3-flash-preview',
       'gemini-3.1-flash-lite-preview',
     ];
@@ -501,8 +501,9 @@ async function resolveCandidateGeminiModels(apiKey) {
       if (!ordered.includes(f)) ordered.push(f);
     });
 
-    cachedResolvedModelsList = ordered;
-    return ordered;
+    const capped = ordered.slice(0, 6);
+    cachedResolvedModelsList = capped;
+    return capped;
   } catch {
     return fallbackList;
   }
@@ -514,13 +515,19 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
   }
 
+  const now = Date.now();
+  if (now < quotaCooldownUntil) {
+    const remainSec = Math.ceil((quotaCooldownUntil - now) / 1000);
+    throw new Error(`API 요청 한도(429) 대기 중입니다. 약 ${remainSec}초 후 다시 시도해 주세요.`);
+  }
+
   const candidateModels = await resolveCandidateGeminiModels(cleanKey);
   let lastError = null;
 
   for (let i = 0; i < candidateModels.length; i += 1) {
     const model = candidateModels[i];
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       cleanKey
@@ -552,8 +559,10 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
       if (!res.ok) {
         const apiMessage = data?.error?.message || `HTTP ${res.status}`;
         lastError = new Error(`Gemini API 오류 (${model} / ${res.status}): ${apiMessage}`);
-        if (res.status === 404) {
-          continue;
+
+        if (res.status === 429) {
+          quotaCooldownUntil = Date.now() + 45000;
+          break;
         }
         continue;
       }
@@ -682,7 +691,11 @@ export default function App() {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
         return {};
       }
-      const batch = missingTickers.slice(0, 6);
+      if (Date.now() < quotaCooldownUntil) {
+        return {};
+      }
+
+      const batch = missingTickers.slice(0, 2);
       const tickerInfoMap = new Map(
         earnings.map((e) => [
           (e.ticker || '').toUpperCase(),
@@ -978,12 +991,13 @@ Strict JSON output rules:
 
   useEffect(() => {
     if (!apiKey) return;
+    if (Date.now() < quotaCooldownUntil) return;
 
     const pendingFirst = curated.reported
       .filter(
         (item) =>
           item.detailedStatus === 'ANNOUNCED_PENDING' &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 2
+          (attemptCountRef.current.get(item.ticker) || 0) < 1
       )
       .map((item) => item.ticker);
 
@@ -991,7 +1005,7 @@ Strict JSON output rules:
       .filter(
         (item) =>
           (item.revenueActual === null || item.revenueEstimate === null) &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 2
+          (attemptCountRef.current.get(item.ticker) || 0) < 1
       )
       .map((item) => item.ticker);
 
@@ -999,13 +1013,13 @@ Strict JSON output rules:
       .filter(
         (item) =>
           (item.revenueEstimate === null || item.epsEstimate === null) &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 2
+          (attemptCountRef.current.get(item.ticker) || 0) < 1
       )
       .map((item) => item.ticker);
 
     const uniqueTargets = [
       ...new Set([...pendingFirst, ...reportedMissingMetrics, ...upcomingMissingEstimates]),
-    ].slice(0, 6);
+    ].slice(0, 2);
 
     if (uniqueTargets.length === 0) return;
 
@@ -1035,7 +1049,7 @@ Strict JSON output rules:
         );
       }
       setBatchTick((prev) => prev + 1);
-    }, 4500);
+    }, 10000);
 
     return () => {
       cancelled = true;
@@ -1171,7 +1185,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
       setSummaryText(result);
     } catch (err) {
       setSummaryError(
-        `${err?.message || 'AI 요약 호출 실패'}\n\n※ 구글 AI 서버가 일시적으로 혼잡하거나 무료 분당 호출 한도에 도달했습니다. 10~20초 후 [다시 심층 분석] 버튼을 눌러 주세요.`
+        `${err?.message || 'AI 요약 호출 실패'}\n\n※ 구글 AI 서버가 일시적으로 혼잡하거나 무료 분당 호출 한도(429)에 도달했습니다. 잠시 후 [다시 심층 분석] 버튼을 눌러 주세요.`
       );
     } finally {
       setIsSummarizing(false);
@@ -1485,6 +1499,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                     // ignore
                   }
                   cachedResolvedModelsList = null;
+                  quotaCooldownUntil = 0;
                   attemptCountRef.current.clear();
                   setBatchTick(0);
                   setTodayStr(getTodayDateStr());
