@@ -357,6 +357,34 @@ function formatEpsDisplay(numVal, rawFallback, isPending, pendingText) {
   return isPending ? pendingText : '-';
 }
 
+function computeSurpriseDisplay(rawSurprise, epsEstNum, epsActNum, isUpcoming) {
+  if (isUpcoming) return '-';
+
+  const cleaned = rawSurprise ? String(rawSurprise).trim() : '';
+  if (cleaned && cleaned !== '-' && cleaned.toUpperCase() !== 'N/A') {
+    const numericVal = Number(cleaned.replace(/%$/, ''));
+    if (Number.isFinite(numericVal)) {
+      const sign = numericVal > 0 && !cleaned.startsWith('+') ? '+' : '';
+      return `${sign}${numericVal.toFixed(2)}%`;
+    }
+    return cleaned.endsWith('%') ? cleaned : `${cleaned}%`;
+  }
+
+  if (
+    epsEstNum !== null &&
+    epsActNum !== null &&
+    Number.isFinite(epsEstNum) &&
+    Number.isFinite(epsActNum) &&
+    Math.abs(epsEstNum) > 0
+  ) {
+    const pct = ((epsActNum - epsEstNum) / Math.abs(epsEstNum)) * 100;
+    const sign = pct > 0 ? '+' : '';
+    return `${sign}${pct.toFixed(2)}%`;
+  }
+
+  return 'N/A';
+}
+
 function normalizeFeedItem(item, todayStr) {
   const pipelineRecord = buildEarningsRecord({
     ...item,
@@ -380,10 +408,18 @@ function normalizeFeedItem(item, todayStr) {
       ? 'ANNOUNCED_PENDING'
       : 'UPCOMING';
 
+  const surpriseDisplay = computeSurpriseDisplay(
+    item.surprise,
+    pipelineRecord.epsEstimate,
+    pipelineRecord.epsActual,
+    detailedStatus === 'UPCOMING'
+  );
+
   return {
     ...item,
     ...pipelineRecord,
     ticker: pipelineRecord.ticker,
+    surprise: surpriseDisplay,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
@@ -1082,6 +1118,12 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
         ? t.pendingMetric
         : '-'
     );
+    const surpriseDisplay = computeSurpriseDisplay(
+      liveItem.surprise,
+      liveItem.epsEstimate,
+      liveItem.epsActual,
+      isUpcoming
+    );
 
     return (
       <article
@@ -1174,7 +1216,17 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
         <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
           <div className="text-xs">
             <span className="text-slate-400">{t.surprise}: </span>
-            <span className="font-semibold text-amber-300">{liveItem.surprise}</span>
+            <span
+              className={`font-semibold ${
+                surpriseDisplay.startsWith('-')
+                  ? 'text-rose-400'
+                  : surpriseDisplay.startsWith('+')
+                  ? 'text-emerald-300'
+                  : 'text-amber-300'
+              }`}
+            >
+              {surpriseDisplay}
+            </span>
           </div>
 
           <button
