@@ -451,11 +451,13 @@ function curateEarningsList(items, todayStr) {
 }
 
 function isExcludedModelName(name = '') {
-  return /(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)/i.test(String(name));
+  return /(?:^|[-_])(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
+    String(name).replace(/^models\//, '')
+  );
 }
 
 async function resolveAvailableGeminiModel(apiKey) {
-  if (cachedResolvedModelName) {
+  if (cachedResolvedModelName && !isExcludedModelName(cachedResolvedModelName)) {
     return cachedResolvedModelName;
   }
 
@@ -472,7 +474,8 @@ async function resolveAvailableGeminiModel(apiKey) {
     const candidates = models
       .filter((m) => {
         const cleanName = String(m?.name || '').replace(/^models\//, '');
-        if (!cleanName || isExcludedModelName(cleanName)) return false;
+        if (!cleanName || !/^gemini-/i.test(cleanName)) return false;
+        if (isExcludedModelName(cleanName)) return false;
         const methods = m?.supportedGenerationMethods;
         if (Array.isArray(methods) && methods.length > 0) {
           return methods.includes('generateContent');
@@ -515,7 +518,7 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
 
   const candidateModels = [];
   const discoveredModel = await resolveAvailableGeminiModel(cleanKey);
-  if (discoveredModel) {
+  if (discoveredModel && !isExcludedModelName(discoveredModel)) {
     candidateModels.push(discoveredModel);
   }
   ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].forEach((m) => {
