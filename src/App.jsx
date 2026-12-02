@@ -664,7 +664,8 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const attemptCountRef = useRef(new Map());
+  const checkedOnReloadRef = useRef(new Set());
+  const initialReloadSyncDoneRef = useRef(false);
 
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -822,6 +823,85 @@ export default function App() {
   }, [watchlist]);
 
   const curated = useMemo(() => curateEarningsList(earnings, todayStr), [earnings, todayStr]);
+
+  // 새로고침/재시작 시 미반영된 EPS/매출 수치를 1회 가볍게 확인·반영
+  useEffect(() => {
+    if (!apiKey || initialReloadSyncDoneRef.current) return;
+    if (Date.now() < quotaCooldownUntil) return;
+
+    const missingReported = curated.reported
+      .filter((item) => {
+        const upper = (item.ticker || '').toUpperCase();
+        if (!upper || checkedOnReloadRef.current.has(upper)) return false;
+        return (
+          item.epsEstimate === null ||
+          item.epsActual === null ||
+          item.revenueEstimate === null ||
+          item.revenueActual === null
+        );
+      })
+      .map((item) => item.ticker.toUpperCase());
+
+    if (missingReported.length === 0) {
+      initialReloadSyncDoneRef.current = true;
+      return;
+    }
+
+    initialReloadSyncDoneRef.current = true;
+    const targets = missingReported.slice(0, 2);
+    targets.forEach((sym) => checkedOnReloadRef.current.add(sym));
+
+    const timer = setTimeout(async () => {
+      if (Date.now() < quotaCooldownUntil) return;
+
+      const infoMap = new Map(
+        curated.reported.map((e) => [(e.ticker || '').toUpperCase(), e])
+      );
+      const batchLines = targets.map((sym) => {
+        const info = infoMap.get(sym);
+        return info
+          ? `${sym} (${info.company}, earnings date: ${info.date}, REPORTED)`
+          : `${sym} (REPORTED)`;
+      });
+
+      const prompt = `Search Wall Street consensus estimates and actual reported quarterly EPS & Revenue as of ${todayStr} for:
+${batchLines.join('\n')}
+
+Return ONLY raw JSON (no markdown fences, no explanation):
+{
+  "TICKER": {
+    "epsEstimate": 1.25,
+    "epsActual": 1.32,
+    "revenueEstimate": 2450000000,
+    "revenueActual": 2510000000
+  }
+}`;
+
+      try {
+        const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) return;
+        const parsed = JSON.parse(jsonMatch[0]);
+
+        const normalizedMap = {};
+        Object.entries(parsed).forEach(([sym, val]) => {
+          if (!val || typeof val !== 'object') return;
+          normalizedMap[sym.toUpperCase()] = {
+            epsEstimate: parseNumericMetric(val.epsEstimate ?? val.epsEst),
+            epsActual: parseNumericMetric(val.epsActual ?? val.epsAct),
+            revenueEstimate: parseNumericMetric(val.revenueEstimate ?? val.revEst),
+            revenueActual: parseNumericMetric(val.revenueActual ?? val.revAct),
+          };
+        });
+
+        applyPatchedMetrics(normalizedMap);
+      } catch {
+        // 429 또는 일시 오류 시 조용히 종료
+      }
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [apiKey, curated.reported, todayStr, applyPatchedMetrics]);
 
   const coreTickersSet = useMemo(
     () => new Set(curated.combined.map((item) => item.ticker.toUpperCase())),
@@ -1431,7 +1511,8 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   }
                   cachedResolvedModelsList = null;
                   quotaCooldownUntil = 0;
-                  attemptCountRef.current.clear();
+                  checkedOnReloadRef.current.clear();
+                  initialReloadSyncDoneRef.current = false;
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
