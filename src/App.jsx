@@ -448,6 +448,28 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
+async function resolveAvailableGeminiModel(apiKey) {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`
+    );
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const matched = models.find(
+      (m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name || '')
+    );
+    return matched ? matched.name.replace(/^models\//, '') : null;
+  } catch {
+    return null;
+  }
+}
+
 async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
   const cleanKey = (apiKey || '').trim();
   if (!cleanKey) {
@@ -455,6 +477,11 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
   }
 
   const candidateModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const discoveredModel = await resolveAvailableGeminiModel(cleanKey);
+  if (discoveredModel && !candidateModels.includes(discoveredModel)) {
+    candidateModels.unshift(discoveredModel);
+  }
+
   let lastError = null;
 
   for (let i = 0; i < candidateModels.length; i += 1) {
@@ -917,7 +944,6 @@ Strict JSON output rules:
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
-  // 1회 호출에 6종목 묶음 조회 + 4.5초 간격
   useEffect(() => {
     if (!apiKey) return;
 
