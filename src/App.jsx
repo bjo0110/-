@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Search,
@@ -386,7 +386,6 @@ function normalizeFeedItem(item, todayStr) {
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
-    // 발표 후 매출 실제 누락 + 발표 전 매출 예상 누락까지 모두 자동 보완 대상에 포함
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
       (isAnnouncedOrPast && pipelineRecord.revenueActual === null) ||
@@ -493,12 +492,50 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     }
   }
 
-  // Google Search 그라운딩 호출이 한도나 설정 문제로 실패하면 검색 없이 자동 폴백
   if (useSearch) {
     return generateGeminiText(apiKey, prompt, { useSearch: false });
   }
 
   throw lastError || new Error('AI 요약 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+}
+
+function readCachedPatchMap() {
+  try {
+    return JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedPatchEntries(entriesObj) {
+  if (!entriesObj || typeof entriesObj !== 'object') return;
+  try {
+    const prevCache = readCachedPatchMap();
+    Object.entries(entriesObj).forEach(([sym, val]) => {
+      if (!val || typeof val !== 'object') return;
+      const hasUsefulMetric =
+        val.epsActual !== null ||
+        val.revenueActual !== null ||
+        val.revenueEstimate !== null ||
+        val.epsEstimate !== null ||
+        (val.revAct && val.revAct !== '-') ||
+        (val.revEst && val.revEst !== '-');
+
+      if (!hasUsefulMetric) return;
+      const upper = sym.toUpperCase();
+      prevCache[upper] = {
+        ...(prevCache[upper] || {}),
+        ...val,
+        epsEst: val.epsEstimate ?? val.epsEst ?? prevCache[upper]?.epsEst,
+        epsAct: val.epsActual ?? val.epsAct ?? prevCache[upper]?.epsAct,
+        revEst: val.revenueEstimate ?? val.revEst ?? prevCache[upper]?.revEst,
+        revAct: val.revenueActual ?? val.revAct ?? prevCache[upper]?.revAct,
+      };
+    });
+    localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export default function App() {
@@ -507,12 +544,21 @@ export default function App() {
   );
   const [lang, setLang] = useState('ko');
   const [todayStr, setTodayStr] = useState(() => getTodayDateStr());
-  const [earnings, setEarnings] = useState(INITIAL_EARNINGS);
+  const [earnings, setEarnings] = useState(() => {
+    const cached = readCachedPatchMap();
+    return INITIAL_EARNINGS.map((item) => {
+      const upper = (item.ticker || '').toUpperCase();
+      return cached[upper] ? { ...item, ...cached[upper] } : item;
+    });
+  });
   const [statusFilter, setStatusFilter] = useState('all');
   const [sectorFilter, setSectorFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // 오래된 발표완료 항목 일괄 보완 시 무한 재호출 방지용 세션 기록
+  const attemptedPatchRef = useRef(new Set());
 
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -535,13 +581,7 @@ export default function App() {
 
   // 1차 캘린더 피드 공급자 (로컬 저장된 최신 보완 패치 병합)
   const fetchCalendarFn = useCallback(async () => {
-    let cachedPatch = {};
-    try {
-      cachedPatch = JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
-    } catch {
-      cachedPatch = {};
-    }
-
+    const cachedPatch = readCachedPatchMap();
     return INITIAL_EARNINGS.map((item) => {
       const ticker = (item.ticker || '').toUpperCase();
       const patch = cachedPatch[ticker];
@@ -551,14 +591,17 @@ export default function App() {
     });
   }, []);
 
-  // 2차 매출·실적 수치 실시간 검색 보완 함수 (집계중이거나 매출 예상/실제가 비어 있는 종목 최대 8개 배치 조회)
+  // 2차 매출·실적 수치 실시간 검색 보완 함수 (집계중 및 오래된 발표완료 종목 포함 최대 8개 배치 조회)
   const fetchRevenuePatchFn = useCallback(
     async (missingTickers) => {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
         return {};
       }
       const batch = missingTickers.slice(0, 8);
-      const prompt = `Search the latest quarterly earnings results and Wall Street revenue/EPS consensus estimates as of ${todayStr} for these S&P 500 tickers: ${batch.join(', ')}.
+      batch.forEach((sym) => attemptedPatchRef.current.add(sym.toUpperCase()));
+
+      const prompt = `Search the most recently completed or upcoming quarterly earnings release and Wall Street revenue/EPS consensus estimates as of ${todayStr} for these S&P 500 tickers: ${batch.join(', ')}.
+For companies that have already reported their latest quarter (even if several weeks ago), provide the actual reported quarterly revenue and EPS.
 Convert all revenue values into raw USD numbers (for example, $1.85B -> 1850000000, $420M -> 420000000). Use null ONLY if the figure has genuinely not been released or estimated yet.
 Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, no commentary):
 {
@@ -577,32 +620,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
         if (!jsonMatch) return {};
         const parsed = JSON.parse(jsonMatch[0]);
 
-        try {
-          const prevCache = JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
-          Object.entries(parsed).forEach(([sym, val]) => {
-            if (
-              val &&
-              (val.epsActual !== null ||
-                val.revenueActual !== null ||
-                val.revenueEstimate !== null ||
-                val.epsEstimate !== null)
-            ) {
-              const upper = sym.toUpperCase();
-              prevCache[upper] = {
-                ...(prevCache[upper] || {}),
-                ...val,
-                epsEst: val.epsEstimate ?? prevCache[upper]?.epsEst,
-                epsAct: val.epsActual ?? prevCache[upper]?.epsAct,
-                revEst: val.revenueEstimate ?? prevCache[upper]?.revEst,
-                revAct: val.revenueActual ?? prevCache[upper]?.revAct,
-              };
-            }
-          });
-          localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
-        } catch {
-          // ignore storage quota errors
-        }
-
+        writeCachedPatchEntries(parsed);
         return parsed;
       } catch {
         return {};
@@ -676,11 +694,17 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
   const preservedRecordsMap = useMemo(() => {
     const map = new Map();
     const initialSet = new Set(INITIAL_EARNINGS.map((i) => `${i.ticker}_${i.date}`));
+    const cachedPatch = readCachedPatchMap();
+
+    Object.entries(cachedPatch).forEach(([upper, patch]) => {
+      map.set(upper, { ...patch, ticker: upper });
+    });
 
     watchlist.forEach((wItem) => {
       const upper = (wItem.ticker || '').toUpperCase();
       if (!upper) return;
-      map.set(upper, { ...wItem, ticker: upper });
+      const prev = map.get(upper) || {};
+      map.set(upper, { ...prev, ...wItem, ticker: upper });
     });
 
     earnings.forEach((item) => {
@@ -825,6 +849,54 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
+  // 화면에 보이는 오래된 발표완료(reported) 종목 중 매출이 비어 있는 항목 자동 보완
+  useEffect(() => {
+    if (!apiKey) return;
+
+    const visibleReportedMissing = [...filteredItems, ...filteredExtraItems]
+      .map((item) => normalizeFeedItem(item, todayStr))
+      .filter(
+        (item) =>
+          item.status === 'reported' &&
+          item.revenueActual === null &&
+          (!item.revAct || item.revAct === '-') &&
+          !attemptedPatchRef.current.has(item.ticker)
+      )
+      .map((item) => item.ticker);
+
+    const uniqueTargets = [...new Set(visibleReportedMissing)].slice(0, 8);
+    if (uniqueTargets.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const patched = await fetchRevenuePatchFn(uniqueTargets);
+      if (cancelled || !patched || Object.keys(patched).length === 0) return;
+
+      setEarnings((prev) =>
+        prev.map((item) => {
+          const upper = (item.ticker || '').toUpperCase();
+          const p = patched[upper];
+          if (!p) return item;
+          return normalizeFeedItem(
+            {
+              ...item,
+              epsEst: p.epsEstimate ?? item.epsEst,
+              epsAct: p.epsActual ?? item.epsAct,
+              revEst: p.revenueEstimate ?? item.revEst,
+              revAct: p.revenueActual ?? item.revAct,
+              surprise: p.surprise ?? item.surprise,
+            },
+            todayStr
+          );
+        })
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiKey, filteredItems, filteredExtraItems, fetchRevenuePatchFn, todayStr]);
+
   const handleLiveLookup = async (e) => {
     e.preventDefault();
     const rawQuery = searchQuery.trim();
@@ -862,11 +934,13 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 
       const parsed = JSON.parse(jsonMatch[0]);
       const parsedDate = parsed.date || todayStr;
+      const upperTicker = (parsed.ticker || rawQuery).toUpperCase();
+
       const normalized = normalizeFeedItem(
         {
-          id: `${parsed.ticker || rawQuery.toUpperCase()}-${parsedDate}-${Date.now()}`,
-          ticker: (parsed.ticker || rawQuery).toUpperCase(),
-          company: parsed.company || rawQuery.toUpperCase(),
+          id: `${upperTicker}-${parsedDate}-${Date.now()}`,
+          ticker: upperTicker,
+          company: parsed.company || upperTicker,
           sector: parsed.sector || 'Information Technology',
           date: parsedDate,
           timing: parsed.timing === 'BMO' ? 'BMO' : 'AMC',
@@ -879,6 +953,20 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
         },
         todayStr
       );
+
+      writeCachedPatchEntries({
+        [upperTicker]: {
+          epsEstimate: normalized.epsEstimate,
+          epsActual: normalized.epsActual,
+          revenueEstimate: normalized.revenueEstimate,
+          revenueActual: normalized.revenueActual,
+          epsEst: normalized.epsEst,
+          epsAct: normalized.epsAct,
+          revEst: normalized.revEst,
+          revAct: normalized.revAct,
+          surprise: normalized.surprise,
+        },
+      });
 
       setEarnings((prev) => [normalized, ...prev]);
       if (statusFilter === 'watchlist') {
@@ -1256,6 +1344,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   } catch {
                     // ignore
                   }
+                  attemptedPatchRef.current.clear();
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
