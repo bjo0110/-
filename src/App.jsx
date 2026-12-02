@@ -44,7 +44,6 @@ const UI_TEXT = {
     epsAct: 'EPS 실제',
     revEst: '매출 예상',
     revAct: '매출 실제',
-    surprise: '어닝 서프라이즈',
     aiSummaryBtn: 'AI 어닝콜 요약',
     aiSummaryTitle: '어닝콜(Earnings Call) AI 심층 요약',
     aiLoading: '실적 수치와 핵심 사업부 전략을 심층 분석 중입니다...',
@@ -87,7 +86,6 @@ const UI_TEXT = {
     epsAct: 'EPS Act.',
     revEst: 'Rev. Est.',
     revAct: 'Rev. Act.',
-    surprise: 'Surprise',
     aiSummaryBtn: 'AI Call Summary',
     aiSummaryTitle: 'AI Earnings Call Deep Summary',
     aiLoading: 'Analyzing earnings metrics and key conference call takeaways...',
@@ -130,7 +128,6 @@ const UI_TEXT = {
     epsAct: 'EPS 実績',
     revEst: '売上 予想',
     revAct: '売上 実績',
-    surprise: 'サプライズ',
     aiSummaryBtn: 'AI 決算コール要約',
     aiSummaryTitle: 'AI 決算コール詳細要約',
     aiLoading: '決算数値と主要事業の戦略ポイントを分析中...',
@@ -173,7 +170,6 @@ const UI_TEXT = {
     epsAct: 'EPS 实际',
     revEst: '营收 预期',
     revAct: '营收 实际',
-    surprise: '业绩超预期',
     aiSummaryBtn: 'AI 电话会深度摘要',
     aiSummaryTitle: '财报电话会议 AI 深度摘要',
     aiLoading: '正在深度分析财报数据与核心业务要点...',
@@ -216,7 +212,6 @@ const UI_TEXT = {
     epsAct: 'BPA Real',
     revEst: 'Ing. Est.',
     revAct: 'Ing. Real',
-    surprise: 'Sorpresa',
     aiSummaryBtn: 'Resumen IA Detallado',
     aiSummaryTitle: 'Análisis Profundo IA de la Llamada',
     aiLoading: 'Analizando métricas de resultados y puntos clave de la llamada...',
@@ -357,32 +352,22 @@ function formatEpsDisplay(numVal, rawFallback, isPending, pendingText) {
   return isPending ? pendingText : '-';
 }
 
-function computeSurpriseDisplay(rawSurprise, epsEstNum, epsActNum, isUpcoming) {
-  if (isUpcoming) return '-';
-
-  const cleaned = rawSurprise ? String(rawSurprise).trim() : '';
-  if (cleaned && cleaned !== '-' && cleaned.toUpperCase() !== 'N/A') {
-    const numericVal = Number(cleaned.replace(/%$/, ''));
-    if (Number.isFinite(numericVal)) {
-      const sign = numericVal > 0 && !cleaned.startsWith('+') ? '+' : '';
-      return `${sign}${numericVal.toFixed(2)}%`;
-    }
-    return cleaned.endsWith('%') ? cleaned : `${cleaned}%`;
+function getActualMetricColorClass(actualNum, estimateNum, isPending) {
+  if (isPending && (actualNum === null || actualNum === undefined)) {
+    return 'text-amber-300';
   }
-
   if (
-    epsEstNum !== null &&
-    epsActNum !== null &&
-    Number.isFinite(epsEstNum) &&
-    Number.isFinite(epsActNum) &&
-    Math.abs(epsEstNum) > 0
+    actualNum !== null &&
+    actualNum !== undefined &&
+    Number.isFinite(actualNum) &&
+    estimateNum !== null &&
+    estimateNum !== undefined &&
+    Number.isFinite(estimateNum)
   ) {
-    const pct = ((epsActNum - epsEstNum) / Math.abs(epsEstNum)) * 100;
-    const sign = pct > 0 ? '+' : '';
-    return `${sign}${pct.toFixed(2)}%`;
+    if (actualNum > estimateNum) return 'text-emerald-300';
+    if (actualNum < estimateNum) return 'text-rose-400';
   }
-
-  return 'N/A';
+  return 'text-slate-100';
 }
 
 function normalizeFeedItem(item, todayStr) {
@@ -408,18 +393,10 @@ function normalizeFeedItem(item, todayStr) {
       ? 'ANNOUNCED_PENDING'
       : 'UPCOMING';
 
-  const surpriseDisplay = computeSurpriseDisplay(
-    item.surprise,
-    pipelineRecord.epsEstimate,
-    pipelineRecord.epsActual,
-    detailedStatus === 'UPCOMING'
-  );
-
   return {
     ...item,
     ...pipelineRecord,
     ticker: pipelineRecord.ticker,
-    surprise: surpriseDisplay,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
@@ -659,8 +636,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     "epsEstimate": 0.79,
     "epsActual": 0.85,
     "revenueEstimate": 1820000000,
-    "revenueActual": 1850000000,
-    "surprise": "+7.59%"
+    "revenueActual": 1850000000
   }
 }`;
 
@@ -808,7 +784,6 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
         epsAct: '-',
         revEst: '-',
         revAct: '-',
-        surprise: '-',
       });
     });
 
@@ -870,7 +845,6 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
           epsAct: normalized.epsAct,
           revEst: normalized.revEst,
           revAct: normalized.revAct,
-          surprise: normalized.surprise,
         },
         ...prev,
       ];
@@ -955,7 +929,6 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
               epsAct: p.epsActual ?? item.epsAct,
               revEst: p.revenueEstimate ?? item.revEst,
               revAct: p.revenueActual ?? item.revAct,
-              surprise: p.surprise ?? item.surprise,
             };
           })
         );
@@ -994,8 +967,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
   "epsEst": "string e.g. $1.65 or -",
   "epsAct": "string e.g. $1.72 or -",
   "revEst": "string e.g. $95.0B or -",
-  "revAct": "string e.g. $96.2B or -",
-  "surprise": "string e.g. +4.2% or -"
+  "revAct": "string e.g. $96.2B or -"
 }`;
 
       const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
@@ -1021,7 +993,6 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
           epsAct: parsed.epsAct || '-',
           revEst: parsed.revEst || '-',
           revAct: parsed.revAct || '-',
-          surprise: parsed.surprise || '-',
         },
         todayStr
       );
@@ -1036,7 +1007,6 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
           epsAct: normalized.epsAct,
           revEst: normalized.revEst,
           revAct: normalized.revAct,
-          surprise: normalized.surprise,
         },
       });
 
@@ -1073,7 +1043,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
       };
       const targetLang = langNames[lang] || 'Korean (한국어)';
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), GICS Sector: ${liveItem.sector}, Earnings Date: ${liveItem.date} (${liveItem.timing}), Reference Date: ${todayStr}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Revenue Est: ${liveItem.revEst}, Revenue Act: ${liveItem.revAct}, Earnings Surprise: ${liveItem.surprise}.`;
+      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), GICS Sector: ${liveItem.sector}, Earnings Date: ${liveItem.date} (${liveItem.timing}), Reference Date: ${todayStr}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Revenue Est: ${liveItem.revEst}, Revenue Act: ${liveItem.revAct}.`;
 
       const prompt =
         liveItem.status === 'reported'
@@ -1081,7 +1051,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 ${metricsContext}
 
 Write a detailed, well-structured earnings call analysis strictly in ${targetLang} covering these 5 sections with specific bullet points:
-1. [실적 핵심 수치 및 서프라이즈 해석] (Analyze the reported EPS ${liveItem.epsAct} vs Est ${liveItem.epsEst}, Revenue ${liveItem.revAct} vs Est ${liveItem.revEst}, and surprise ${liveItem.surprise})
+1. [실적 핵심 수치 및 컨센서스 대비 해석] (Analyze the reported EPS ${liveItem.epsAct} vs Est ${liveItem.epsEst} and Revenue ${liveItem.revAct} vs Est ${liveItem.revEst})
 2. [핵심 사업부별 매출 동인 및 수요 흐름] (Break down key operating segments, pricing vs volume dynamics, and end-market demand)
 3. [경영진 어닝콜 핵심 전략 및 마진 포인트] (Operating margin drivers, cost discipline, CapEx / AI / R&D capital allocation priorities)
 4. [차기 분기 가이던스 및 중장기 체크포인트] (Key forward-looking indicators, backlog/order trends, and guidance sensitivity)
@@ -1142,11 +1112,16 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
         ? t.pendingMetric
         : '-'
     );
-    const surpriseDisplay = computeSurpriseDisplay(
-      liveItem.surprise,
-      liveItem.epsEstimate,
+
+    const epsColorClass = getActualMetricColorClass(
       liveItem.epsActual,
-      isUpcoming
+      liveItem.epsEstimate,
+      isPending
+    );
+    const revColorClass = getActualMetricColorClass(
+      liveItem.revenueActual,
+      liveItem.revenueEstimate,
+      isPending
     );
 
     return (
@@ -1212,11 +1187,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
             </div>
             <div>
               <span className="text-slate-400">{t.epsAct}</span>
-              <p
-                className={`mt-0.5 font-semibold ${
-                  isPending && liveItem.epsActual === null ? 'text-amber-300' : 'text-emerald-300'
-                }`}
-              >
+              <p className={`mt-0.5 font-semibold ${epsColorClass}`}>
                 {epsActDisplay}
               </p>
             </div>
@@ -1226,33 +1197,14 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
             </div>
             <div>
               <span className="text-slate-400">{t.revAct}</span>
-              <p
-                className={`mt-0.5 font-semibold ${
-                  isPending && liveItem.revenueActual === null ? 'text-amber-300' : 'text-emerald-300'
-                }`}
-              >
+              <p className={`mt-0.5 font-semibold ${revColorClass}`}>
                 {revActDisplay}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
-          <div className="text-xs">
-            <span className="text-slate-400">{t.surprise}: </span>
-            <span
-              className={`font-semibold ${
-                surpriseDisplay.startsWith('-')
-                  ? 'text-rose-400'
-                  : surpriseDisplay.startsWith('+')
-                  ? 'text-emerald-300'
-                  : 'text-amber-300'
-              }`}
-            >
-              {surpriseDisplay}
-            </span>
-          </div>
-
+        <div className="flex items-center justify-end border-t border-slate-800 pt-3">
           <button
             type="button"
             onClick={() => handleOpenSummary(liveItem)}
