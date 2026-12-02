@@ -460,7 +460,6 @@ function isExcludedModelName(name = '') {
   ) {
     return true;
   }
-  // 404가 확인된 모델 제외
   if (/^gemini-(2\.5-(flash|flash-lite|pro)|2\.0-flash)(?:-|$)/i.test(clean)) {
     return true;
   }
@@ -1189,7 +1188,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
 4. [가이던스 상향/하향 시나리오] (What guidance metrics will trigger positive or negative post-earnings stock reaction)
 5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점] (Macro headwinds, cost pressures, and key questions expected on the call)`;
 
-      const result = await generateGeminiText(apiKey, prompt, { useSearch: true });
+      const result = await generateGeminiText(apiKey, prompt, { useSearch: false });
       setSummaryText(result);
     } catch (err) {
       setSummaryError(
