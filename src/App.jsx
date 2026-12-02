@@ -612,24 +612,30 @@ export default function App() {
         return {};
       }
       const batch = missingTickers.slice(0, 4);
-      const tickerDateMap = new Map(
-        earnings.map((e) => [(e.ticker || '').toUpperCase(), e.date])
+      const tickerInfoMap = new Map(
+        earnings.map((e) => [
+          (e.ticker || '').toUpperCase(),
+          { date: e.date, isUpcoming: e.date && e.date >= todayStr },
+        ])
       );
       const batchLabels = batch.map((sym) => {
         const upper = sym.toUpperCase();
         const prevCount = attemptCountRef.current.get(upper) || 0;
         attemptCountRef.current.set(upper, prevCount + 1);
-        const d = tickerDateMap.get(upper);
-        return d ? `${upper} (earnings release date: ${d})` : upper;
+        const info = tickerInfoMap.get(upper);
+        if (!info) return upper;
+        const phase = info.isUpcoming ? 'UPCOMING - fetch consensus estimates' : 'REPORTED - fetch actuals & consensus estimates';
+        return `${upper} (date: ${info.date}, ${phase})`;
       });
 
-      const prompt = `Look up the actual reported quarterly EPS and quarterly Revenue (plus Wall Street consensus estimates) for these S&P 500 companies whose earnings dates have already passed as of ${todayStr}:
+      const prompt = `Look up quarterly EPS and quarterly Revenue consensus estimates (and actual reported figures if the earnings date has already passed as of ${todayStr}) for these S&P 500 companies:
 ${batchLabels.join(', ')}
 
 Rules:
-- Each listed company has ALREADY reported its quarterly financial results on or around the specified earnings release date.
-- Provide the exact reported EPS (in USD, e.g. 0.85) and exact reported quarterly Revenue converted into raw USD numbers (for example, $1.85B -> 1850000000, $420M -> 420000000).
-- Use null ONLY if a figure has genuinely not been released yet.
+- ALWAYS provide Wall Street consensus revenueEstimate and epsEstimate for both UPCOMING and REPORTED stocks.
+- For REPORTED stocks (earnings date <= ${todayStr}), also provide exact reported epsActual and revenueActual. For UPCOMING stocks, set epsActual and revenueActual to null.
+- Convert all revenue figures into raw USD numbers (e.g., $1.85B -> 1850000000, $420M -> 420000000).
+- Use null ONLY if a consensus estimate or actual figure genuinely does not exist.
 Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, no extra text):
 {
   "TICKER": {
@@ -888,7 +894,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
-  // 발표완료(집계중: ANNOUNCED_PENDING) 최우선 + 매출 미반영 종목 순차 보완 (UI 렉 방지)
+  // 발표완료(집계중) + 발표완료 매출/예상치 누락 + 발표예정 매출/EPS 예상치 누락 순차 보완
   useEffect(() => {
     if (!apiKey) return;
 
@@ -900,16 +906,26 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
       )
       .map((item) => item.ticker);
 
-    const reportedMissingRev = curated.reported
+    const reportedMissingMetrics = curated.reported
       .filter(
         (item) =>
-          item.revenueActual === null &&
-          (!item.revAct || item.revAct === '-') &&
+          (item.revenueActual === null || item.revenueEstimate === null) &&
           (attemptCountRef.current.get(item.ticker) || 0) < 2
       )
       .map((item) => item.ticker);
 
-    const uniqueTargets = [...new Set([...pendingFirst, ...reportedMissingRev])].slice(0, 4);
+    const upcomingMissingEstimates = curated.upcoming
+      .filter(
+        (item) =>
+          (item.revenueEstimate === null || item.epsEstimate === null) &&
+          (attemptCountRef.current.get(item.ticker) || 0) < 2
+      )
+      .map((item) => item.ticker);
+
+    const uniqueTargets = [
+      ...new Set([...pendingFirst, ...reportedMissingMetrics, ...upcomingMissingEstimates]),
+    ].slice(0, 4);
+
     if (uniqueTargets.length === 0) return;
 
     let cancelled = false;
@@ -940,7 +956,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [apiKey, curated.reported, fetchRevenuePatchFn, batchTick]);
+  }, [apiKey, curated.reported, curated.upcoming, fetchRevenuePatchFn, batchTick]);
 
   const handleLiveLookup = async (e) => {
     e.preventDefault();
