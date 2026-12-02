@@ -621,16 +621,22 @@ function writeCachedPatchEntries(entriesObj) {
         return;
       }
       const upper = sym.toUpperCase();
+      const prev = prevCache[upper] || {};
+      const nextEpsEst = epsEst ?? prev.epsEstimate ?? null;
+      const nextEpsAct = epsAct ?? prev.epsActual ?? null;
+      const nextRevEst = revEst ?? prev.revenueEstimate ?? null;
+      const nextRevAct = revAct ?? prev.revenueActual ?? null;
+
       prevCache[upper] = {
-        ...(prevCache[upper] || {}),
-        epsEstimate: epsEst ?? prevCache[upper]?.epsEstimate ?? null,
-        epsActual: epsAct ?? prevCache[upper]?.epsActual ?? null,
-        revenueEstimate: revEst ?? prevCache[upper]?.revenueEstimate ?? null,
-        revenueActual: revAct ?? prevCache[upper]?.revenueActual ?? null,
-        epsEst: epsEst ?? prevCache[upper]?.epsEst ?? '-',
-        epsAct: epsAct ?? prevCache[upper]?.epsAct ?? '-',
-        revEst: revEst ?? prevCache[upper]?.revEst ?? '-',
-        revAct: revAct ?? prevCache[upper]?.revAct ?? '-',
+        ...prev,
+        epsEstimate: nextEpsEst,
+        epsActual: nextEpsAct,
+        revenueEstimate: nextRevEst,
+        revenueActual: nextRevAct,
+        epsEst: nextEpsEst !== null ? nextEpsEst : prev.epsEst ?? '-',
+        epsAct: nextEpsAct !== null ? nextEpsAct : prev.epsAct ?? '-',
+        revEst: nextRevEst !== null ? nextRevEst : prev.revEst ?? '-',
+        revAct: nextRevAct !== null ? nextRevAct : prev.revAct ?? '-',
       };
     });
     localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
@@ -659,7 +665,6 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const attemptCountRef = useRef(new Map());
-  const [batchTick, setBatchTick] = useState(0);
 
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -680,6 +685,59 @@ export default function App() {
   const t = UI_TEXT[lang] || UI_TEXT.ko;
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
+  const applyPatchedMetrics = useCallback((patchedMap) => {
+    if (!patchedMap || typeof patchedMap !== 'object' || Object.keys(patchedMap).length === 0) {
+      return;
+    }
+    writeCachedPatchEntries(patchedMap);
+
+    setEarnings((prev) =>
+      prev.map((item) => {
+        const upper = (item.ticker || '').toUpperCase();
+        const p = patchedMap[upper];
+        if (!p) return item;
+        const nextEpsEst = p.epsEstimate ?? item.epsEstimate;
+        const nextEpsAct = p.epsActual ?? item.epsActual;
+        const nextRevEst = p.revenueEstimate ?? item.revenueEstimate;
+        const nextRevAct = p.revenueActual ?? item.revenueActual;
+        return {
+          ...item,
+          epsEstimate: nextEpsEst,
+          epsActual: nextEpsAct,
+          revenueEstimate: nextRevEst,
+          revenueActual: nextRevAct,
+          epsEst: nextEpsEst !== null && nextEpsEst !== undefined ? nextEpsEst : item.epsEst,
+          epsAct: nextEpsAct !== null && nextEpsAct !== undefined ? nextEpsAct : item.epsAct,
+          revEst: nextRevEst !== null && nextRevEst !== undefined ? nextRevEst : item.revEst,
+          revAct: nextRevAct !== null && nextRevAct !== undefined ? nextRevAct : item.revAct,
+        };
+      })
+    );
+
+    setWatchlist((prev) =>
+      prev.map((w) => {
+        const upper = (w.ticker || '').toUpperCase();
+        const p = patchedMap[upper];
+        if (!p) return w;
+        const nextEpsEst = p.epsEstimate ?? w.epsEstimate;
+        const nextEpsAct = p.epsActual ?? w.epsActual;
+        const nextRevEst = p.revenueEstimate ?? w.revenueEstimate;
+        const nextRevAct = p.revenueActual ?? w.revenueActual;
+        return {
+          ...w,
+          epsEstimate: nextEpsEst,
+          epsActual: nextEpsAct,
+          revenueEstimate: nextRevEst,
+          revenueActual: nextRevAct,
+          epsEst: nextEpsEst !== null && nextEpsEst !== undefined ? nextEpsEst : w.epsEst,
+          epsAct: nextEpsAct !== null && nextEpsAct !== undefined ? nextEpsAct : w.epsAct,
+          revEst: nextRevEst !== null && nextRevEst !== undefined ? nextRevEst : w.revEst,
+          revAct: nextRevAct !== null && nextRevAct !== undefined ? nextRevAct : w.revAct,
+        };
+      })
+    );
+  }, []);
+
   const fetchCalendarFn = useCallback(async () => {
     const cachedPatch = readCachedPatchMap();
     return INITIAL_EARNINGS.map((item) => {
@@ -692,76 +750,6 @@ export default function App() {
   }, []);
 
   const noopRevenuePatchFn = useCallback(async () => ({}), []);
-
-  const fetchRevenuePatchFn = useCallback(
-    async (missingTickers) => {
-      if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
-        return {};
-      }
-      if (Date.now() < quotaCooldownUntil) {
-        return {};
-      }
-
-      const batch = missingTickers.slice(0, 2);
-      const tickerInfoMap = new Map(
-        earnings.map((e) => [
-          (e.ticker || '').toUpperCase(),
-          { company: e.company, date: e.date, isUpcoming: e.date && e.date >= todayStr },
-        ])
-      );
-      const batchLabels = batch.map((sym) => {
-        const upper = sym.toUpperCase();
-        const prevCount = attemptCountRef.current.get(upper) || 0;
-        attemptCountRef.current.set(upper, prevCount + 1);
-        const info = tickerInfoMap.get(upper);
-        if (!info) return upper;
-        const phase = info.isUpcoming
-          ? 'UPCOMING - provide Wall Street consensus revenueEstimate & epsEstimate'
-          : 'REPORTED - provide actual epsActual, revenueActual, and consensus estimates';
-        return `${upper} (${info.company}, earnings date: ${info.date}, ${phase})`;
-      });
-
-      const prompt = `Search Wall Street consensus quarterly Revenue & EPS estimates (and actual reported numbers if already released as of ${todayStr}) for:
-${batchLabels.join('\n')}
-
-Strict JSON output rules:
-- You MUST include "revenueEstimate" (in raw USD, e.g. $2.45B -> 2450000000, $850M -> 850000000) and "epsEstimate" (in USD, e.g. 1.25) for every ticker.
-- If the earnings date has already passed and results are out, also fill "epsActual" and "revenueActual" (in raw USD). If upcoming, set "epsActual": null and "revenueActual": null.
-- Return ONLY raw JSON with no markdown code fences and no explanation text:
-{
-  "TICKER": {
-    "epsEstimate": 1.25,
-    "epsActual": null,
-    "revenueEstimate": 2450000000,
-    "revenueActual": null
-  }
-}`;
-
-      try {
-        const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) return {};
-        const parsed = JSON.parse(jsonMatch[0]);
-
-        const normalizedMap = {};
-        Object.entries(parsed).forEach(([sym, val]) => {
-          if (!val || typeof val !== 'object') return;
-          normalizedMap[sym.toUpperCase()] = {
-            epsEstimate: parseNumericMetric(val.epsEstimate ?? val.epsEst),
-            epsActual: parseNumericMetric(val.epsActual ?? val.epsAct),
-            revenueEstimate: parseNumericMetric(val.revenueEstimate ?? val.revEst),
-            revenueActual: parseNumericMetric(val.revenueActual ?? val.revAct),
-          };
-        });
-
-        writeCachedPatchEntries(normalizedMap);
-        return normalizedMap;
-      } catch {
-        return {};
-      }
-    },
-    [apiKey, todayStr, earnings]
-  );
 
   const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
     fetchCalendarFn,
@@ -949,6 +937,10 @@ Strict JSON output rules:
           timing: normalized.timing,
           status: normalized.status,
           detailedStatus: normalized.detailedStatus,
+          epsEstimate: normalized.epsEstimate,
+          epsActual: normalized.epsActual,
+          revenueEstimate: normalized.revenueEstimate,
+          revenueActual: normalized.revenueActual,
           epsEst: normalized.epsEst,
           epsAct: normalized.epsAct,
           revEst: normalized.revEst,
@@ -995,74 +987,6 @@ Strict JSON output rules:
       return matchesSector && matchesStatus;
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
-
-  useEffect(() => {
-    if (!apiKey) return;
-    if (Date.now() < quotaCooldownUntil) return;
-
-    const pendingFirst = curated.reported
-      .filter(
-        (item) =>
-          item.detailedStatus === 'ANNOUNCED_PENDING' &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 1
-      )
-      .map((item) => item.ticker);
-
-    const reportedMissingMetrics = curated.reported
-      .filter(
-        (item) =>
-          (item.revenueActual === null || item.revenueEstimate === null) &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 1
-      )
-      .map((item) => item.ticker);
-
-    const upcomingMissingEstimates = curated.upcoming
-      .filter(
-        (item) =>
-          (item.revenueEstimate === null || item.epsEstimate === null) &&
-          (attemptCountRef.current.get(item.ticker) || 0) < 1
-      )
-      .map((item) => item.ticker);
-
-    const uniqueTargets = [
-      ...new Set([...pendingFirst, ...reportedMissingMetrics, ...upcomingMissingEstimates]),
-    ].slice(0, 2);
-
-    if (uniqueTargets.length === 0) return;
-
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const patched = await fetchRevenuePatchFn(uniqueTargets);
-      if (cancelled) return;
-
-      if (patched && Object.keys(patched).length > 0) {
-        setEarnings((prev) =>
-          prev.map((item) => {
-            const upper = (item.ticker || '').toUpperCase();
-            const p = patched[upper];
-            if (!p) return item;
-            return {
-              ...item,
-              epsEstimate: p.epsEstimate ?? item.epsEstimate,
-              epsActual: p.epsActual ?? item.epsActual,
-              revenueEstimate: p.revenueEstimate ?? item.revenueEstimate,
-              revenueActual: p.revenueActual ?? item.revenueActual,
-              epsEst: p.epsEstimate ?? item.epsEst,
-              epsAct: p.epsActual ?? item.epsAct,
-              revEst: p.revenueEstimate ?? item.revEst,
-              revAct: p.revenueActual ?? item.revAct,
-            };
-          })
-        );
-      }
-      setBatchTick((prev) => prev + 1);
-    }, 10000);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [apiKey, curated.reported, curated.upcoming, fetchRevenuePatchFn, batchTick]);
 
   const handleLiveLookup = async (e) => {
     e.preventDefault();
@@ -1119,7 +1043,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
         todayStr
       );
 
-      writeCachedPatchEntries({
+      applyPatchedMetrics({
         [upperTicker]: {
           epsEstimate: normalized.epsEstimate,
           epsActual: normalized.epsActual,
@@ -1508,7 +1432,6 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   cachedResolvedModelsList = null;
                   quotaCooldownUntil = 0;
                   attemptCountRef.current.clear();
-                  setBatchTick(0);
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
