@@ -53,6 +53,8 @@ const UI_TEXT = {
     aiLoading: '실적 수치와 핵심 사업부 전략을 심층 분석 중입니다...',
     noApiKey:
       'VITE_GEMINI_API_KEY가 아직 빌드에 반영되지 않았습니다. Vercel Settings → Environment Variables에 무료 API 키를 저장한 뒤 Deployments에서 Redeploy를 실행해 주세요.',
+    noFinnhubKey:
+      'VITE_FINNHUB_API_KEY가 설정되지 않아 기본 피드 중심으로 표시됩니다. Vercel 환경 변수에 키를 추가하고 Redeploy하면 외부 금융 API에서 EPS·매출을 함께 불러옵니다.',
     watchlistFull: `관심목록은 최대 ${MAX_WATCHLIST}개까지 등록할 수 있습니다. 기존 종목을 해제한 뒤 추가해 주세요.`,
     addWatchlist: '관심 추가',
     inWatchlist: '관심 등록됨',
@@ -68,9 +70,9 @@ const UI_TEXT = {
     pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
-    noticeTitle: '공지 · 실적 수치 반영 안내',
+    noticeTitle: '공지 · 실적 수치(EPS·매출) 반영 안내',
     noticeBody:
-      '새로고침하거나 앱을 재시작하면 아직 반영되지 않은 EPS·매출 수치가 차례대로 다시 조회 시도됩니다. 반영된 수치는 기기에 저장되며, API 요청 한도(429) 도달 시 잠시 대기 후 다시 시도됩니다.',
+      '새로고침하거나 앱을 재시작하면 Finnhub 실적 캘린더 및 저장된 캐시를 바탕으로 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 단건 실시간 조회 시에도 EPS·매출 예상/실제가 함께 갱신됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -98,6 +100,8 @@ const UI_TEXT = {
     aiLoading: 'Analyzing earnings metrics and key conference call takeaways...',
     noApiKey:
       'VITE_GEMINI_API_KEY is not active in this build. Save your free API key in Vercel Environment Variables and trigger Redeploy.',
+    noFinnhubKey:
+      'VITE_FINNHUB_API_KEY is not set; using fallback feed. Add it to Vercel Environment Variables and Redeploy to fetch EPS & revenue via Finnhub.',
     watchlistFull: `Watchlist supports up to ${MAX_WATCHLIST} stocks. Remove an item before adding another.`,
     addWatchlist: 'Watch',
     inWatchlist: 'Watching',
@@ -113,9 +117,9 @@ const UI_TEXT = {
     pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
-    noticeTitle: 'Notice · Earnings Metrics Sync',
+    noticeTitle: 'Notice · Earnings Metrics (EPS & Revenue) Sync',
     noticeBody:
-      'Refreshing or restarting the app sequentially retries fetching unpopulated EPS and revenue figures. Fetched figures are saved locally, and requests pause briefly if rate limit (429) is reached.',
+      'Refreshing or restarting the app syncs reported EPS and revenue estimates/actuals via Finnhub earnings calendar and local cache, and live lookups update both EPS and revenue fields.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -143,6 +147,8 @@ const UI_TEXT = {
     aiLoading: '決算数値と主要事業の戦略ポイントを分析中...',
     noApiKey:
       'VITE_GEMINI_API_KEY がビルドに反映されていません。Vercelの環境変数設定後に Redeploy を実行してください。',
+    noFinnhubKey:
+      'VITE_FINNHUB_API_KEY が未設定のため初期フィードを使用しています。環境変数に設定して Redeploy するとFinnhubからEPS・売上を取得します。',
     watchlistFull: `ウォッチリストは最大${MAX_WATCHLIST}件まで登録できます。解除してから追加してください。`,
     addWatchlist: 'お気に入り',
     inWatchlist: '登録済み',
@@ -158,9 +164,9 @@ const UI_TEXT = {
     pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
-    noticeTitle: 'お知らせ · 決算数値の反映について',
+    noticeTitle: 'お知らせ · 決算数値（EPS・売上）の反映について',
     noticeBody:
-      '更新やアプリ再起動を行うと、未反映のEPS・売上数値が順番に再取得されます。取得した数値は端末に保存され、リクエスト上限(429)に達した場合は少し待ってから再試行されます。',
+      '更新やアプリ再起動時にFinnhub決算カレンダーおよびローカルキャッシュから発表済銘柄のEPS・売上（予想/実績）が反映され、リアルタイム検索でも両方更新されます。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -188,6 +194,8 @@ const UI_TEXT = {
     aiLoading: '正在深度分析财报数据与核心业务要点...',
     noApiKey:
       'VITE_GEMINI_API_KEY 尚未生效。请在 Vercel 环境变量中保存密钥后执行 Redeploy。',
+    noFinnhubKey:
+      '未配置 VITE_FINNHUB_API_KEY，当前使用基础数据源。在 Vercel 配置并 Redeploy 后可通过 Finnhub 获取 EPS 与营收。',
     watchlistFull: `自选股最多支持${MAX_WATCHLIST}只股票，请先取消一项后再添加。`,
     addWatchlist: '加自选',
     inWatchlist: '已自选',
@@ -203,9 +211,9 @@ const UI_TEXT = {
     pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
-    noticeTitle: '公告 · 财报数据同步说明',
+    noticeTitle: '公告 · 财报数据（EPS 与营收）同步说明',
     noticeBody:
-      '刷新页面或重启应用时，尚未更新的 EPS 与营收数据会按顺序重新尝试查询。已获取的数据会保存在本地，若触发请求限制(429)请稍后再试。',
+      '刷新页面或重启应用时，将结合 Finnhub 财报日历与本地缓存更新已发布股票的 EPS 与营收预期/实际值，实时查询也会一并更新。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -233,6 +241,8 @@ const UI_TEXT = {
     aiLoading: 'Analizando métricas de resultados y puntos clave de la llamada...',
     noApiKey:
       'VITE_GEMINI_API_KEY no está activa en esta compilación. Guárdala en Vercel y ejecuta Redeploy.',
+    noFinnhubKey:
+      'VITE_FINNHUB_API_KEY no está configurada; se usa el feed base. Añádela en Vercel y haz Redeploy para obtener BPA e ingresos desde Finnhub.',
     watchlistFull: `La lista de seguimiento admite hasta ${MAX_WATCHLIST} acciones. Quita una antes de añadir otra.`,
     addWatchlist: 'Seguir',
     inWatchlist: 'Siguiendo',
@@ -248,9 +258,9 @@ const UI_TEXT = {
     pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
-    noticeTitle: 'Aviso · Actualización de métricas',
+    noticeTitle: 'Aviso · Sincronización de BPA e ingresos',
     noticeBody:
-      'Al actualizar o reiniciar la aplicación, se reintenta en orden la consulta de métricas de BPA e ingresos pendientes. Los datos obtenidos se guardan localmente y, si se alcanza el límite (429), deberá esperar un momento.',
+      'Al actualizar o reiniciar la app, se actualizan los valores estimados y reales de BPA e ingresos de las empresas reportadas mediante Finnhub y caché local; las consultas en vivo también actualizan ambos.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -307,8 +317,8 @@ function PrivacyPolicyView({ onBack }) {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-white">2. 외부 API 연동 안내</h2>
             <p>
-              본 앱의 실시간 종목 조회 및 AI 어닝콜 요약 기능 실행 시, 선택된 종목 티커와 공개된 실적 수치 정보만이
-              요약 생성을 위해 Google Gemini API로 전송됩니다. 이 과정에서 이용자 개인을 식별할 수 있는 정보는 전송되지 않습니다.
+              본 앱은 실적 캘린더 및 수치 조회를 위해 Finnhub API를 사용할 수 있으며, AI 어닝콜 요약 실행 시에는
+              선택된 종목 티커와 공개된 실적 수치 정보만이 요약 생성을 위해 Google Gemini API로 전송됩니다.
             </p>
           </section>
 
@@ -347,6 +357,15 @@ function getTodayDateStr() {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function shiftDateStr(dateStr, deltaDays) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 function parseNumericMetric(val) {
@@ -661,6 +680,47 @@ function writeCachedPatchEntries(entriesObj) {
   }
 }
 
+async function fetchFinnhubEarningsRange(finnhubKey, fromDate, toDate, sp500MetaMap, baseFeedMap) {
+  const url = `https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(
+    fromDate
+  )}&to=${encodeURIComponent(toDate)}&token=${encodeURIComponent(finnhubKey)}`;
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Finnhub API 오류 (HTTP ${res.status})`);
+  }
+
+  const data = await res.json().catch(() => ({}));
+  const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+
+  return rows
+    .filter((row) => {
+      const sym = String(row?.symbol || '').toUpperCase();
+      return sym && (sp500MetaMap.has(sym) || baseFeedMap.has(sym));
+    })
+    .map((row, idx) => {
+      const sym = String(row.symbol || '').toUpperCase();
+      const meta = sp500MetaMap.get(sym) || {};
+      const base = baseFeedMap.get(sym) || {};
+      const timing = String(row.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
+
+      return {
+        id: base.id || `fh-${sym}-${row.date || fromDate}-${idx}`,
+        ticker: sym,
+        symbol: sym,
+        company: base.company || meta.company || sym,
+        sector: base.sector || meta.sector || 'Information Technology',
+        date: row.date || base.date || fromDate,
+        timing,
+        hour: timing,
+        epsEstimate: row.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
+        epsActual: row.epsActual ?? base.epsActual ?? base.epsAct ?? null,
+        revenueEstimate: row.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
+        revenueActual: row.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
+      };
+    });
+}
+
 export default function App() {
   const [isPrivacyPage, setIsPrivacyPage] = useState(
     () => typeof window !== 'undefined' && window.location.pathname === '/privacy'
@@ -680,9 +740,6 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const checkedOnReloadRef = useRef(new Set());
-  const initialReloadSyncDoneRef = useRef(false);
-
   const [watchlist, setWatchlist] = useState(() => {
     try {
       const raw = localStorage.getItem(WATCHLIST_STORAGE_KEY);
@@ -701,6 +758,30 @@ export default function App() {
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+  const finnhubKey = import.meta.env.VITE_FINNHUB_API_KEY;
+
+  const sp500MetaMap = useMemo(() => {
+    const map = new Map();
+    (SP500_ALL_CONSTITUENTS || []).forEach(([ticker, company, sector]) => {
+      const upper = String(ticker || '').toUpperCase();
+      if (upper) {
+        map.set(upper, {
+          company: company || upper,
+          sector: sector || 'Information Technology',
+        });
+      }
+    });
+    return map;
+  }, []);
+
+  const baseFeedMap = useMemo(() => {
+    const map = new Map();
+    INITIAL_EARNINGS.forEach((item) => {
+      const upper = String(item.ticker || '').toUpperCase();
+      if (upper) map.set(upper, item);
+    });
+    return map;
+  }, []);
 
   const applyPatchedMetrics = useCallback((patchedMap) => {
     if (!patchedMap || typeof patchedMap !== 'object' || Object.keys(patchedMap).length === 0) {
@@ -757,20 +838,95 @@ export default function App() {
 
   const fetchCalendarFn = useCallback(async () => {
     const cachedPatch = readCachedPatchMap();
-    return INITIAL_EARNINGS.map((item) => {
+    const fallbackList = INITIAL_EARNINGS.map((item) => {
       const ticker = (item.ticker || '').toUpperCase();
       const patch = cachedPatch[ticker];
       return patch
         ? { ...item, ...patch, symbol: ticker, hour: item.timing }
         : { ...item, symbol: ticker, hour: item.timing };
     });
-  }, []);
 
-  const noopRevenuePatchFn = useCallback(async () => ({}), []);
+    if (!finnhubKey) {
+      return fallbackList;
+    }
+
+    try {
+      const fromDate = shiftDateStr(todayStr, -21);
+      const toDate = shiftDateStr(todayStr, 30);
+      const fhRows = await fetchFinnhubEarningsRange(
+        finnhubKey,
+        fromDate,
+        toDate,
+        sp500MetaMap,
+        baseFeedMap
+      );
+
+      if (!Array.isArray(fhRows) || fhRows.length === 0) {
+        return fallbackList;
+      }
+
+      const patchToSave = {};
+      fhRows.forEach((row) => {
+        const sym = row.ticker.toUpperCase();
+        const epsEst = parseNumericMetric(row.epsEstimate);
+        const epsAct = parseNumericMetric(row.epsActual);
+        const revEst = parseNumericMetric(row.revenueEstimate);
+        const revAct = parseNumericMetric(row.revenueActual);
+        if (epsEst !== null || epsAct !== null || revEst !== null || revAct !== null) {
+          patchToSave[sym] = {
+            epsEstimate: epsEst,
+            epsActual: epsAct,
+            revenueEstimate: revEst,
+            revenueActual: revAct,
+          };
+        }
+      });
+      writeCachedPatchEntries(patchToSave);
+
+      const mergedByKey = new Map();
+      fallbackList.forEach((item) => {
+        const key = `${item.ticker}_${item.date}`;
+        mergedByKey.set(key, item);
+      });
+
+      fhRows.forEach((row) => {
+        const key = `${row.ticker}_${row.date}`;
+        const prev = mergedByKey.get(key) || {};
+        const cached = cachedPatch[row.ticker] || {};
+        mergedByKey.set(key, {
+          ...prev,
+          ...cached,
+          ...row,
+          epsEstimate:
+            parseNumericMetric(row.epsEstimate) ??
+            parseNumericMetric(cached.epsEstimate) ??
+            parseNumericMetric(prev.epsEstimate ?? prev.epsEst),
+          epsActual:
+            parseNumericMetric(row.epsActual) ??
+            parseNumericMetric(cached.epsActual) ??
+            parseNumericMetric(prev.epsActual ?? prev.epsAct),
+          revenueEstimate:
+            parseNumericMetric(row.revenueEstimate) ??
+            parseNumericMetric(cached.revenueEstimate) ??
+            parseNumericMetric(prev.revenueEstimate ?? prev.revEst),
+          revenueActual:
+            parseNumericMetric(row.revenueActual) ??
+            parseNumericMetric(cached.revenueActual) ??
+            parseNumericMetric(prev.revenueActual ?? prev.revAct),
+        });
+      });
+
+      return Array.from(mergedByKey.values());
+    } catch {
+      return fallbackList;
+    }
+  }, [finnhubKey, todayStr, sp500MetaMap, baseFeedMap]);
+
+  const fetchRevenuePatchFn = useCallback(async () => ({}), []);
 
   const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
     fetchCalendarFn,
-    fetchRevenuePatchFn: noopRevenuePatchFn,
+    fetchRevenuePatchFn,
   });
 
   useEffect(() => {
@@ -839,84 +995,6 @@ export default function App() {
   }, [watchlist]);
 
   const curated = useMemo(() => curateEarningsList(earnings, todayStr), [earnings, todayStr]);
-
-  useEffect(() => {
-    if (!apiKey || initialReloadSyncDoneRef.current) return;
-    if (Date.now() < quotaCooldownUntil) return;
-
-    const missingReported = curated.reported
-      .filter((item) => {
-        const upper = (item.ticker || '').toUpperCase();
-        if (!upper || checkedOnReloadRef.current.has(upper)) return false;
-        return (
-          item.epsEstimate === null ||
-          item.epsActual === null ||
-          item.revenueEstimate === null ||
-          item.revenueActual === null
-        );
-      })
-      .map((item) => item.ticker.toUpperCase());
-
-    if (missingReported.length === 0) {
-      initialReloadSyncDoneRef.current = true;
-      return;
-    }
-
-    initialReloadSyncDoneRef.current = true;
-    const targets = missingReported.slice(0, 2);
-    targets.forEach((sym) => checkedOnReloadRef.current.add(sym));
-
-    const timer = setTimeout(async () => {
-      if (Date.now() < quotaCooldownUntil) return;
-
-      const infoMap = new Map(
-        curated.reported.map((e) => [(e.ticker || '').toUpperCase(), e])
-      );
-      const batchLines = targets.map((sym) => {
-        const info = infoMap.get(sym);
-        return info
-          ? `${sym} (${info.company}, earnings date: ${info.date}, REPORTED)`
-          : `${sym} (REPORTED)`;
-      });
-
-      const prompt = `Search Wall Street consensus estimates and actual reported quarterly EPS & Revenue as of ${todayStr} for:
-${batchLines.join('\n')}
-
-Return ONLY raw JSON (no markdown fences, no explanation):
-{
-  "TICKER": {
-    "epsEstimate": 1.25,
-    "epsActual": 1.32,
-    "revenueEstimate": 2450000000,
-    "revenueActual": 2510000000
-  }
-}`;
-
-      try {
-        const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) return;
-        const parsed = JSON.parse(jsonMatch[0]);
-
-        const normalizedMap = {};
-        Object.entries(parsed).forEach(([sym, val]) => {
-          if (!val || typeof val !== 'object') return;
-          normalizedMap[sym.toUpperCase()] = {
-            epsEstimate: parseNumericMetric(val.epsEstimate ?? val.epsEst),
-            epsActual: parseNumericMetric(val.epsActual ?? val.epsAct),
-            revenueEstimate: parseNumericMetric(val.revenueEstimate ?? val.revEst),
-            revenueActual: parseNumericMetric(val.revenueActual ?? val.revAct),
-          };
-        });
-
-        applyPatchedMetrics(normalizedMap);
-      } catch {
-        // 429 또는 일시 오류 시 조용히 종료
-      }
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [apiKey, curated.reported, todayStr, applyPatchedMetrics]);
 
   const coreTickersSet = useMemo(
     () => new Set(curated.combined.map((item) => item.ticker.toUpperCase())),
@@ -1089,6 +1167,83 @@ Return ONLY raw JSON (no markdown fences, no explanation):
     if (!rawQuery) return;
 
     setErrorMsg('');
+    const upperQuery = rawQuery.toUpperCase();
+
+    if (finnhubKey) {
+      setIsSearching(true);
+      try {
+        const fromDate = shiftDateStr(todayStr, -21);
+        const toDate = shiftDateStr(todayStr, 30);
+        const url = `https://finnhub.io/api/v1/calendar/earnings?symbol=${encodeURIComponent(
+          upperQuery
+        )}&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(
+          toDate
+        )}&token=${encodeURIComponent(finnhubKey)}`;
+
+        const res = await fetch(url);
+        if (!res.ok) {
+          throw new Error(`Finnhub 조회 오류 (HTTP ${res.status})`);
+        }
+
+        const data = await res.json().catch(() => ({}));
+        const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+        if (rows.length > 0) {
+          const picked =
+            rows.find((r) => String(r.symbol || '').toUpperCase() === upperQuery) || rows[0];
+          const sym = String(picked.symbol || upperQuery).toUpperCase();
+          const meta = sp500MetaMap.get(sym) || {};
+          const base = baseFeedMap.get(sym) || {};
+          const parsedDate = picked.date || base.date || todayStr;
+          const timing = String(picked.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
+
+          const normalized = normalizeFeedItem(
+            {
+              id: `fh-${sym}-${parsedDate}-${Date.now()}`,
+              ticker: sym,
+              company: base.company || meta.company || sym,
+              sector: base.sector || meta.sector || 'Information Technology',
+              date: parsedDate,
+              timing,
+              epsEstimate: picked.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
+              epsActual: picked.epsActual ?? base.epsActual ?? base.epsAct ?? null,
+              revenueEstimate:
+                picked.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
+              revenueActual:
+                picked.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
+            },
+            todayStr
+          );
+
+          applyPatchedMetrics({
+            [sym]: {
+              epsEstimate: normalized.epsEstimate,
+              epsActual: normalized.epsActual,
+              revenueEstimate: normalized.revenueEstimate,
+              revenueActual: normalized.revenueActual,
+              epsEst: normalized.epsEst,
+              epsAct: normalized.epsAct,
+              revEst: normalized.revEst,
+              revAct: normalized.revAct,
+            },
+          });
+
+          setEarnings((prev) => [normalized, ...prev]);
+          if (statusFilter === 'watchlist') {
+            setStatusFilter('all');
+          }
+          return;
+        }
+      } catch (err) {
+        if (!apiKey) {
+          setErrorMsg(err?.message || 'Finnhub 종목 조회 중 오류가 발생했습니다.');
+          setIsSearching(false);
+          return;
+        }
+      } finally {
+        setIsSearching(false);
+      }
+    }
+
     if (!apiKey) {
       setErrorMsg(t.noApiKey);
       return;
@@ -1406,6 +1561,13 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
           </div>
         )}
 
+        {!finnhubKey && (
+          <div className="mb-5 flex items-start gap-3 rounded-xl border border-sky-500/35 bg-sky-950/30 p-4 text-sm text-sky-200">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-sky-400" />
+            <p>{t.noFinnhubKey}</p>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-200">
             <div className="flex items-center gap-2.5">
@@ -1526,8 +1688,6 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   }
                   cachedResolvedModelsList = null;
                   quotaCooldownUntil = 0;
-                  checkedOnReloadRef.current.clear();
-                  initialReloadSyncDoneRef.current = false;
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
