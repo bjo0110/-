@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Search,
@@ -27,8 +27,8 @@ const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
+const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '');
 
-let cachedResolvedModelsList = null;
 let quotaCooldownUntil = 0;
 
 const UI_TEXT = {
@@ -51,10 +51,8 @@ const UI_TEXT = {
     aiSummaryBtn: 'AI 어닝콜 요약',
     aiSummaryTitle: '어닝콜(Earnings Call) AI 심층 요약',
     aiLoading: '실적 수치와 핵심 사업부 전략을 심층 분석 중입니다...',
-    noApiKey:
-      'VITE_GEMINI_API_KEY가 아직 빌드에 반영되지 않았습니다. Vercel Settings → Environment Variables에 무료 API 키를 저장한 뒤 Deployments에서 Redeploy를 실행해 주세요.',
-    noFinnhubKey:
-      'VITE_FINNHUB_API_KEY가 설정되지 않아 기본 피드 중심으로 표시됩니다. Vercel 환경 변수에 키를 추가하고 Redeploy하면 외부 금융 API에서 EPS·매출을 함께 불러옵니다.',
+    noProxyUrl:
+      'VITE_API_PROXY_URL이 설정되지 않았습니다. Vercel Settings → Environment Variables에 Worker 프록시 주소를 저장한 뒤 Redeploy를 실행해 주세요.',
     watchlistFull: `관심목록은 최대 ${MAX_WATCHLIST}개까지 등록할 수 있습니다. 기존 종목을 해제한 뒤 추가해 주세요.`,
     addWatchlist: '관심 추가',
     inWatchlist: '관심 등록됨',
@@ -72,7 +70,7 @@ const UI_TEXT = {
     timeAMC: '장 마감 후 (AMC)',
     noticeTitle: '공지 · 실적 수치(EPS·매출) 반영 안내',
     noticeBody:
-      '새로고침하거나 앱을 재시작하면 Finnhub 실적 캘린더 및 저장된 캐시를 바탕으로 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 단건 실시간 조회 시에도 EPS·매출 예상/실제가 함께 갱신됩니다.',
+      '프록시 캐시 및 기기 저장 캐시를 통해 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 새로고침·재시작 및 단건 실시간 조회 시 최신 수치가 동기화됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -98,10 +96,8 @@ const UI_TEXT = {
     aiSummaryBtn: 'AI Call Summary',
     aiSummaryTitle: 'AI Earnings Call Deep Summary',
     aiLoading: 'Analyzing earnings metrics and key conference call takeaways...',
-    noApiKey:
-      'VITE_GEMINI_API_KEY is not active in this build. Save your free API key in Vercel Environment Variables and trigger Redeploy.',
-    noFinnhubKey:
-      'VITE_FINNHUB_API_KEY is not set; using fallback feed. Add it to Vercel Environment Variables and Redeploy to fetch EPS & revenue via Finnhub.',
+    noProxyUrl:
+      'VITE_API_PROXY_URL is not configured. Save your Worker proxy URL in Vercel Environment Variables and trigger Redeploy.',
     watchlistFull: `Watchlist supports up to ${MAX_WATCHLIST} stocks. Remove an item before adding another.`,
     addWatchlist: 'Watch',
     inWatchlist: 'Watching',
@@ -119,7 +115,7 @@ const UI_TEXT = {
     timeAMC: 'After Market Close',
     noticeTitle: 'Notice · Earnings Metrics (EPS & Revenue) Sync',
     noticeBody:
-      'Refreshing or restarting the app syncs reported EPS and revenue estimates/actuals via Finnhub earnings calendar and local cache, and live lookups update both EPS and revenue fields.',
+      'Reported EPS and revenue estimates/actuals sync via proxy cache and local storage on refresh, restart, and live lookup.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -145,10 +141,8 @@ const UI_TEXT = {
     aiSummaryBtn: 'AI 決算コール要約',
     aiSummaryTitle: 'AI 決算コール詳細要約',
     aiLoading: '決算数値と主要事業の戦略ポイントを分析中...',
-    noApiKey:
-      'VITE_GEMINI_API_KEY がビルドに反映されていません。Vercelの環境変数設定後に Redeploy を実行してください。',
-    noFinnhubKey:
-      'VITE_FINNHUB_API_KEY が未設定のため初期フィードを使用しています。環境変数に設定して Redeploy するとFinnhubからEPS・売上を取得します。',
+    noProxyUrl:
+      'VITE_API_PROXY_URL が未設定です。Vercel の環境変数に Worker プロキシ URL を保存して Redeploy してください。',
     watchlistFull: `ウォッチリストは最大${MAX_WATCHLIST}件まで登録できます。解除してから追加してください。`,
     addWatchlist: 'お気に入り',
     inWatchlist: '登録済み',
@@ -166,7 +160,7 @@ const UI_TEXT = {
     timeAMC: '引け後 (AMC)',
     noticeTitle: 'お知らせ · 決算数値（EPS・売上）の反映について',
     noticeBody:
-      '更新やアプリ再起動時にFinnhub決算カレンダーおよびローカルキャッシュから発表済銘柄のEPS・売上（予想/実績）が反映され、リアルタイム検索でも両方更新されます。',
+      'プロキシキャッシュと端末キャッシュを通じて発表済銘柄のEPS・売上（予想/実績）が更新され、再読み込み・再起動・個別検索でも同期されます。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -192,10 +186,8 @@ const UI_TEXT = {
     aiSummaryBtn: 'AI 电话会深度摘要',
     aiSummaryTitle: '财报电话会议 AI 深度摘要',
     aiLoading: '正在深度分析财报数据与核心业务要点...',
-    noApiKey:
-      'VITE_GEMINI_API_KEY 尚未生效。请在 Vercel 环境变量中保存密钥后执行 Redeploy。',
-    noFinnhubKey:
-      '未配置 VITE_FINNHUB_API_KEY，当前使用基础数据源。在 Vercel 配置并 Redeploy 后可通过 Finnhub 获取 EPS 与营收。',
+    noProxyUrl:
+      '尚未配置 VITE_API_PROXY_URL。请在 Vercel 环境变量中保存 Worker 代理地址后执行 Redeploy。',
     watchlistFull: `自选股最多支持${MAX_WATCHLIST}只股票，请先取消一项后再添加。`,
     addWatchlist: '加自选',
     inWatchlist: '已自选',
@@ -213,7 +205,7 @@ const UI_TEXT = {
     timeAMC: '盘后 (AMC)',
     noticeTitle: '公告 · 财报数据（EPS 与营收）同步说明',
     noticeBody:
-      '刷新页面或重启应用时，将结合 Finnhub 财报日历与本地缓存更新已发布股票的 EPS 与营收预期/实际值，实时查询也会一并更新。',
+      '通过代理缓存与本地缓存更新已发布股票的 EPS 与营收预期/实际值，刷新、重启及单股查询时也会同步。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -239,10 +231,8 @@ const UI_TEXT = {
     aiSummaryBtn: 'Resumen IA Detallado',
     aiSummaryTitle: 'Análisis Profundo IA de la Llamada',
     aiLoading: 'Analizando métricas de resultados y puntos clave de la llamada...',
-    noApiKey:
-      'VITE_GEMINI_API_KEY no está activa en esta compilación. Guárdala en Vercel y ejecuta Redeploy.',
-    noFinnhubKey:
-      'VITE_FINNHUB_API_KEY no está configurada; se usa el feed base. Añádela en Vercel y haz Redeploy para obtener BPA e ingresos desde Finnhub.',
+    noProxyUrl:
+      'VITE_API_PROXY_URL no está configurada. Guarda la URL del proxy en Vercel y ejecuta Redeploy.',
     watchlistFull: `La lista de seguimiento admite hasta ${MAX_WATCHLIST} acciones. Quita una antes de añadir otra.`,
     addWatchlist: 'Seguir',
     inWatchlist: 'Siguiendo',
@@ -260,7 +250,7 @@ const UI_TEXT = {
     timeAMC: 'Tras el cierre',
     noticeTitle: 'Aviso · Sincronización de BPA e ingresos',
     noticeBody:
-      'Al actualizar o reiniciar la app, se actualizan los valores estimados y reales de BPA e ingresos de las empresas reportadas mediante Finnhub y caché local; las consultas en vivo también actualizan ambos.',
+      'Los valores estimados y reales de BPA e ingresos se sincronizan mediante caché del proxy y almacenamiento local al actualizar, reiniciar o consultar un valor.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -317,8 +307,8 @@ function PrivacyPolicyView({ onBack }) {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-white">2. 외부 API 연동 안내</h2>
             <p>
-              본 앱은 실적 캘린더 및 수치 조회를 위해 Finnhub API를 사용할 수 있으며, AI 어닝콜 요약 실행 시에는
-              선택된 종목 티커와 공개된 실적 수치 정보만이 요약 생성을 위해 Google Gemini API로 전송됩니다.
+              본 앱은 프록시 서버를 통해 실적 캘린더 및 수치 정보를 조회하며, AI 어닝콜 요약 실행 시에는
+              선택된 종목 티커와 공개된 실적 수치 정보만이 요약 생성을 위해 프록시를 거쳐 AI 모델로 전달됩니다.
             </p>
           </section>
 
@@ -486,75 +476,9 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
-function isExcludedModelName(name = '') {
-  const clean = String(name).replace(/^models\//, '');
-  if (
-    /(?:^|[-_])(tts|audio|image|imagen|veo|lyria|robotics|computer-use|antigravity|deep-research|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
-      clean
-    )
-  ) {
-    return true;
-  }
-  if (/^gemini-(2\.5-(flash|flash-lite|pro)|2\.0-flash)(?:-|$)/i.test(clean)) {
-    return true;
-  }
-  return false;
-}
-
-async function resolveCandidateGeminiModels(apiKey) {
-  if (Array.isArray(cachedResolvedModelsList) && cachedResolvedModelsList.length > 0) {
-    return cachedResolvedModelsList;
-  }
-
-  const fallbackList = ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
-
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
-        apiKey
-      )}`
-    );
-    if (!res.ok) return fallbackList;
-    const data = await res.json().catch(() => ({}));
-    const models = Array.isArray(data?.models) ? data.models : [];
-
-    const discovered = models
-      .filter((m) => {
-        const cleanName = String(m?.name || '').replace(/^models\//, '');
-        if (!cleanName || isExcludedModelName(cleanName)) return false;
-        const methods = m?.supportedGenerationMethods;
-        return Array.isArray(methods) && methods.includes('generateContent');
-      })
-      .map((m) => String(m.name).replace(/^models\//, ''));
-
-    const preferredOrder = [
-      'gemini-3.1-flash-lite-preview',
-      'gemini-3-flash-preview',
-    ];
-
-    const ordered = [];
-    preferredOrder.forEach((p) => {
-      if (discovered.includes(p)) ordered.push(p);
-    });
-    discovered.forEach((d) => {
-      if (!ordered.includes(d)) ordered.push(d);
-    });
-    fallbackList.forEach((f) => {
-      if (!ordered.includes(f)) ordered.push(f);
-    });
-
-    const capped = ordered.slice(0, 6);
-    cachedResolvedModelsList = capped;
-    return capped;
-  } catch {
-    return fallbackList;
-  }
-}
-
-async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
-  const cleanKey = (apiKey || '').trim();
-  if (!cleanKey) {
-    throw new Error('VITE_GEMINI_API_KEY가 비어 있습니다.');
+async function generateSummaryViaProxy(prompt) {
+  if (!PROXY_URL) {
+    throw new Error('VITE_API_PROXY_URL이 설정되지 않았습니다.');
   }
 
   const now = Date.now();
@@ -563,74 +487,42 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
     throw new Error(`API 요청 한도(429) 대기 중입니다. 약 ${remainSec}초 후 다시 시도해 주세요.`);
   }
 
-  const candidateModels = await resolveCandidateGeminiModels(cleanKey);
-  let lastError = null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
 
-  for (let i = 0; i < candidateModels.length; i += 1) {
-    const model = candidateModels[i];
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(`${PROXY_URL}/summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        prompt,
+        preferredModels: ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'],
+      }),
+    });
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      cleanKey
-    )}`;
+    clearTimeout(timeoutId);
+    const data = await res.json().catch(() => ({}));
 
-    const payload = {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: useSearch ? 0.1 : 0.35,
-        maxOutputTokens: 2048,
-      },
-    };
-
-    if (useSearch) {
-      payload.tools = [{ google_search: {} }];
+    if (!res.ok) {
+      if (res.status === 429) {
+        quotaCooldownUntil = Date.now() + 45000;
+      }
+      throw new Error(data?.error || `요약 프록시 오류 (HTTP ${res.status})`);
     }
 
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify(payload),
-      });
-
-      clearTimeout(timeoutId);
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const apiMessage = data?.error?.message || `HTTP ${res.status}`;
-        lastError = new Error(`Gemini API 오류 (${model} / ${res.status}): ${apiMessage}`);
-
-        if (res.status === 429) {
-          quotaCooldownUntil = Date.now() + 45000;
-          break;
-        }
-        continue;
-      }
-
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const text = parts
-        .map((p) => p.text || '')
-        .join('\n')
-        .trim();
-
-      if (!text) {
-        lastError = new Error(`${model} 응답 본문이 비어 있습니다.`);
-        continue;
-      }
-      return text;
-    } catch (err) {
-      clearTimeout(timeoutId);
-      if (err?.name === 'AbortError') {
-        lastError = new Error(`${model} 응답 시간 초과`);
-      } else {
-        lastError = err;
-      }
+    const text = String(data?.text || '').trim();
+    if (!text) {
+      throw new Error('요약 응답 본문이 비어 있습니다.');
     }
+    return text;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err?.name === 'AbortError') {
+      throw new Error('요약 응답 시간이 초과되었습니다.');
+    }
+    throw err;
   }
-
-  throw lastError || new Error('AI 요약 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.');
 }
 
 function readCachedPatchMap() {
@@ -680,14 +572,13 @@ function writeCachedPatchEntries(entriesObj) {
   }
 }
 
-async function fetchFinnhubEarningsRange(finnhubKey, fromDate, toDate, sp500MetaMap, baseFeedMap) {
-  const url = `https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(
-    fromDate
-  )}&to=${encodeURIComponent(toDate)}&token=${encodeURIComponent(finnhubKey)}`;
+async function fetchEarningsRangeViaProxy(fromDate, toDate, sp500MetaMap, baseFeedMap) {
+  if (!PROXY_URL) return [];
 
-  const res = await fetch(url);
+  const params = new URLSearchParams({ from: fromDate, to: toDate });
+  const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
   if (!res.ok) {
-    throw new Error(`Finnhub API 오류 (HTTP ${res.status})`);
+    throw new Error(`프록시 캘린더 조회 실패 (HTTP ${res.status})`);
   }
 
   const data = await res.json().catch(() => ({}));
@@ -705,7 +596,7 @@ async function fetchFinnhubEarningsRange(finnhubKey, fromDate, toDate, sp500Meta
       const timing = String(row.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
 
       return {
-        id: base.id || `fh-${sym}-${row.date || fromDate}-${idx}`,
+        id: base.id || `px-${sym}-${row.date || fromDate}-${idx}`,
         ticker: sym,
         symbol: sym,
         company: base.company || meta.company || sym,
@@ -757,8 +648,6 @@ export default function App() {
   const [isSummarizing, setIsSummarizing] = useState(false);
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-  const finnhubKey = import.meta.env.VITE_FINNHUB_API_KEY;
 
   const sp500MetaMap = useMemo(() => {
     const map = new Map();
@@ -846,27 +735,26 @@ export default function App() {
         : { ...item, symbol: ticker, hour: item.timing };
     });
 
-    if (!finnhubKey) {
+    if (!PROXY_URL) {
       return fallbackList;
     }
 
     try {
       const fromDate = shiftDateStr(todayStr, -21);
       const toDate = shiftDateStr(todayStr, 30);
-      const fhRows = await fetchFinnhubEarningsRange(
-        finnhubKey,
+      const rows = await fetchEarningsRangeViaProxy(
         fromDate,
         toDate,
         sp500MetaMap,
         baseFeedMap
       );
 
-      if (!Array.isArray(fhRows) || fhRows.length === 0) {
+      if (!Array.isArray(rows) || rows.length === 0) {
         return fallbackList;
       }
 
       const patchToSave = {};
-      fhRows.forEach((row) => {
+      rows.forEach((row) => {
         const sym = row.ticker.toUpperCase();
         const epsEst = parseNumericMetric(row.epsEstimate);
         const epsAct = parseNumericMetric(row.epsActual);
@@ -885,11 +773,10 @@ export default function App() {
 
       const mergedByKey = new Map();
       fallbackList.forEach((item) => {
-        const key = `${item.ticker}_${item.date}`;
-        mergedByKey.set(key, item);
+        mergedByKey.set(`${item.ticker}_${item.date}`, item);
       });
 
-      fhRows.forEach((row) => {
+      rows.forEach((row) => {
         const key = `${row.ticker}_${row.date}`;
         const prev = mergedByKey.get(key) || {};
         const cached = cachedPatch[row.ticker] || {};
@@ -920,7 +807,7 @@ export default function App() {
     } catch {
       return fallbackList;
     }
-  }, [finnhubKey, todayStr, sp500MetaMap, baseFeedMap]);
+  }, [todayStr, sp500MetaMap, baseFeedMap]);
 
   const fetchRevenuePatchFn = useCallback(async () => ({}), []);
 
@@ -943,14 +830,10 @@ export default function App() {
             epsActual: patch.epsActual ?? item.epsActual,
             revenueEstimate: patch.revenueEstimate ?? item.revenueEstimate,
             revenueActual: patch.revenueActual ?? item.revenueActual,
-            epsEst:
-              patch.epsEst && patch.epsEst !== '-' ? patch.epsEst : item.epsEst,
-            epsAct:
-              patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : item.epsAct,
-            revEst:
-              patch.revEst && patch.revEst !== '-' ? patch.revEst : item.revEst,
-            revAct:
-              patch.revAct && patch.revAct !== '-' ? patch.revAct : item.revAct,
+            epsEst: patch.epsEst && patch.epsEst !== '-' ? patch.epsEst : item.epsEst,
+            epsAct: patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : item.epsAct,
+            revEst: patch.revEst && patch.revEst !== '-' ? patch.revEst : item.revEst,
+            revAct: patch.revAct && patch.revAct !== '-' ? patch.revAct : item.revAct,
           };
         });
       });
@@ -1167,134 +1050,62 @@ export default function App() {
     if (!rawQuery) return;
 
     setErrorMsg('');
-    const upperQuery = rawQuery.toUpperCase();
-
-    if (finnhubKey) {
-      setIsSearching(true);
-      try {
-        const fromDate = shiftDateStr(todayStr, -21);
-        const toDate = shiftDateStr(todayStr, 30);
-        const url = `https://finnhub.io/api/v1/calendar/earnings?symbol=${encodeURIComponent(
-          upperQuery
-        )}&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(
-          toDate
-        )}&token=${encodeURIComponent(finnhubKey)}`;
-
-        const res = await fetch(url);
-        if (!res.ok) {
-          throw new Error(`Finnhub 조회 오류 (HTTP ${res.status})`);
-        }
-
-        const data = await res.json().catch(() => ({}));
-        const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
-        if (rows.length > 0) {
-          const picked =
-            rows.find((r) => String(r.symbol || '').toUpperCase() === upperQuery) || rows[0];
-          const sym = String(picked.symbol || upperQuery).toUpperCase();
-          const meta = sp500MetaMap.get(sym) || {};
-          const base = baseFeedMap.get(sym) || {};
-          const parsedDate = picked.date || base.date || todayStr;
-          const timing = String(picked.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
-
-          const normalized = normalizeFeedItem(
-            {
-              id: `fh-${sym}-${parsedDate}-${Date.now()}`,
-              ticker: sym,
-              company: base.company || meta.company || sym,
-              sector: base.sector || meta.sector || 'Information Technology',
-              date: parsedDate,
-              timing,
-              epsEstimate: picked.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
-              epsActual: picked.epsActual ?? base.epsActual ?? base.epsAct ?? null,
-              revenueEstimate:
-                picked.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
-              revenueActual:
-                picked.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
-            },
-            todayStr
-          );
-
-          applyPatchedMetrics({
-            [sym]: {
-              epsEstimate: normalized.epsEstimate,
-              epsActual: normalized.epsActual,
-              revenueEstimate: normalized.revenueEstimate,
-              revenueActual: normalized.revenueActual,
-              epsEst: normalized.epsEst,
-              epsAct: normalized.epsAct,
-              revEst: normalized.revEst,
-              revAct: normalized.revAct,
-            },
-          });
-
-          setEarnings((prev) => [normalized, ...prev]);
-          if (statusFilter === 'watchlist') {
-            setStatusFilter('all');
-          }
-          return;
-        }
-      } catch (err) {
-        if (!apiKey) {
-          setErrorMsg(err?.message || 'Finnhub 종목 조회 중 오류가 발생했습니다.');
-          setIsSearching(false);
-          return;
-        }
-      } finally {
-        setIsSearching(false);
-      }
-    }
-
-    if (!apiKey) {
-      setErrorMsg(t.noApiKey);
+    if (!PROXY_URL) {
+      setErrorMsg(t.noProxyUrl);
       return;
     }
 
+    const upperQuery = rawQuery.toUpperCase();
     setIsSearching(true);
     try {
-      const prompt = `Search the latest quarterly earnings schedule, consensus estimates, and reported EPS & Revenue figures for S&P 500 stock "${rawQuery}" relative to current date ${todayStr}.
-Return ONLY a valid JSON object (no markdown fences) with these exact keys:
-{
-  "ticker": "UPPERCASE TICKER",
-  "company": "Company Name",
-  "sector": "GICS Sector in English (e.g. Information Technology, Financials, Health Care, Consumer Discretionary, Consumer Staples, Industrials, Energy, Communication Services, Utilities, Real Estate, Materials)",
-  "date": "YYYY-MM-DD",
-  "timing": "BMO" or "AMC",
-  "status": "upcoming" or "reported",
-  "epsEst": "string e.g. $1.65 or -",
-  "epsAct": "string e.g. $1.72 or -",
-  "revEst": "string e.g. $95.0B or -",
-  "revAct": "string e.g. $96.2B or -"
-}`;
+      const fromDate = shiftDateStr(todayStr, -21);
+      const toDate = shiftDateStr(todayStr, 30);
+      const params = new URLSearchParams({
+        from: fromDate,
+        to: toDate,
+        symbol: upperQuery,
+      });
 
-      const text = await generateGeminiText(apiKey, prompt, { useSearch: true });
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error('응답에서 종목 JSON 형식을 파싱하지 못했습니다.');
+      const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error(`실시간 조회 실패 (HTTP ${res.status})`);
       }
 
-      const parsed = JSON.parse(jsonMatch[0]);
-      const parsedDate = parsed.date || todayStr;
-      const upperTicker = (parsed.ticker || rawQuery).toUpperCase();
+      const data = await res.json().catch(() => ({}));
+      const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+      const picked =
+        rows.find((r) => String(r.symbol || '').toUpperCase() === upperQuery) || rows[0];
+
+      if (!picked) {
+        throw new Error(`${upperQuery} 종목의 실적 일정 데이터를 찾지 못했습니다.`);
+      }
+
+      const sym = String(picked.symbol || upperQuery).toUpperCase();
+      const meta = sp500MetaMap.get(sym) || {};
+      const base = baseFeedMap.get(sym) || {};
+      const parsedDate = picked.date || base.date || todayStr;
+      const timing = String(picked.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
 
       const normalized = normalizeFeedItem(
         {
-          id: `${upperTicker}-${parsedDate}-${Date.now()}`,
-          ticker: upperTicker,
-          company: parsed.company || upperTicker,
-          sector: parsed.sector || 'Information Technology',
+          id: `px-${sym}-${parsedDate}-${Date.now()}`,
+          ticker: sym,
+          company: base.company || meta.company || sym,
+          sector: base.sector || meta.sector || 'Information Technology',
           date: parsedDate,
-          timing: parsed.timing === 'BMO' ? 'BMO' : 'AMC',
-          status: parsed.status,
-          epsEst: parsed.epsEst || '-',
-          epsAct: parsed.epsAct || '-',
-          revEst: parsed.revEst || '-',
-          revAct: parsed.revAct || '-',
+          timing,
+          epsEstimate: picked.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
+          epsActual: picked.epsActual ?? base.epsActual ?? base.epsAct ?? null,
+          revenueEstimate:
+            picked.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
+          revenueActual:
+            picked.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
         },
         todayStr
       );
 
       applyPatchedMetrics({
-        [upperTicker]: {
+        [sym]: {
           epsEstimate: normalized.epsEstimate,
           epsActual: normalized.epsActual,
           revenueEstimate: normalized.revenueEstimate,
@@ -1323,8 +1134,8 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
     setSummaryText('');
     setSummaryError('');
 
-    if (!apiKey) {
-      setSummaryError(t.noApiKey);
+    if (!PROXY_URL) {
+      setSummaryError(t.noProxyUrl);
       return;
     }
 
@@ -1362,11 +1173,11 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
 4. [가이던스 상향/하향 시나리오] (What guidance metrics will trigger positive or negative post-earnings stock reaction)
 5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점] (Macro headwinds, cost pressures, and key questions expected on the call)`;
 
-      const result = await generateGeminiText(apiKey, prompt, { useSearch: false });
+      const result = await generateSummaryViaProxy(prompt);
       setSummaryText(result);
     } catch (err) {
       setSummaryError(
-        `${err?.message || 'AI 요약 호출 실패'}\n\n※ 구글 AI 서버가 일시적으로 혼잡하거나 무료 분당 호출 한도(429)에 도달했습니다. 잠시 후 [다시 심층 분석] 버튼을 눌러 주세요.`
+        `${err?.message || 'AI 요약 호출 실패'}\n\n※ 일시적 서버 혼잡 또는 요청 한도(429)에 도달했을 수 있습니다. 잠시 후 [다시 심층 분석] 버튼을 눌러 주세요.`
       );
     } finally {
       setIsSummarizing(false);
@@ -1554,17 +1365,10 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
           </div>
         </header>
 
-        {!apiKey && (
+        {!PROXY_URL && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 p-4 text-sm text-amber-200">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-            <p>{t.noApiKey}</p>
-          </div>
-        )}
-
-        {!finnhubKey && (
-          <div className="mb-5 flex items-start gap-3 rounded-xl border border-sky-500/35 bg-sky-950/30 p-4 text-sm text-sky-200">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-sky-400" />
-            <p>{t.noFinnhubKey}</p>
+            <p>{t.noProxyUrl}</p>
           </div>
         )}
 
@@ -1686,7 +1490,6 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                   } catch {
                     // ignore
                   }
-                  cachedResolvedModelsList = null;
                   quotaCooldownUntil = 0;
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
