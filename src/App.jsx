@@ -557,8 +557,8 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // 오래된 발표완료 항목 일괄 보완 시 무한 재호출 방지용 세션 기록
   const attemptedPatchRef = useRef(new Set());
+  const [batchTick, setBatchTick] = useState(0);
 
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -579,7 +579,6 @@ export default function App() {
   const t = UI_TEXT[lang] || UI_TEXT.ko;
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
-  // 1차 캘린더 피드 공급자 (로컬 저장된 최신 보완 패치 병합)
   const fetchCalendarFn = useCallback(async () => {
     const cachedPatch = readCachedPatchMap();
     return INITIAL_EARNINGS.map((item) => {
@@ -591,7 +590,6 @@ export default function App() {
     });
   }, []);
 
-  // 2차 매출·실적 수치 실시간 검색 보완 함수 (집계중 및 오래된 발표완료 종목 포함 최대 8개 배치 조회)
   const fetchRevenuePatchFn = useCallback(
     async (missingTickers) => {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
@@ -629,7 +627,6 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     [apiKey, todayStr]
   );
 
-  // 발표 집중 시간대 60초 고속 자동 동기화 훅 연결
   const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
     fetchCalendarFn,
     fetchRevenuePatchFn,
@@ -641,7 +638,17 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
         const syncedMap = new Map(syncedRecords.map((r) => [r.ticker.toUpperCase(), r]));
         return prev.map((item) => {
           const patch = syncedMap.get((item.ticker || '').toUpperCase());
-          return patch ? { ...item, ...patch } : item;
+          if (!patch) return item;
+          return {
+            ...item,
+            ...patch,
+            epsAct:
+              patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : item.epsAct,
+            revEst:
+              patch.revEst && patch.revEst !== '-' ? patch.revEst : item.revEst,
+            revAct:
+              patch.revAct && patch.revAct !== '-' ? patch.revAct : item.revAct,
+          };
         });
       });
     }
@@ -849,11 +856,11 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
-  // 화면에 보이는 오래된 발표완료(reported) 종목 중 매출이 비어 있는 항목 자동 보완
+  // 오래된 발표완료(reported) 항목을 포함한 모든 매출 미반영 종목을 8개씩 순차 연쇄 보완
   useEffect(() => {
     if (!apiKey) return;
 
-    const visibleReportedMissing = [...filteredItems, ...filteredExtraItems]
+    const allReportedMissing = earnings
       .map((item) => normalizeFeedItem(item, todayStr))
       .filter(
         (item) =>
@@ -864,38 +871,42 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
       )
       .map((item) => item.ticker);
 
-    const uniqueTargets = [...new Set(visibleReportedMissing)].slice(0, 8);
+    const uniqueTargets = [...new Set(allReportedMissing)].slice(0, 8);
     if (uniqueTargets.length === 0) return;
 
     let cancelled = false;
-    (async () => {
+    const timer = setTimeout(async () => {
       const patched = await fetchRevenuePatchFn(uniqueTargets);
-      if (cancelled || !patched || Object.keys(patched).length === 0) return;
+      if (cancelled) return;
 
-      setEarnings((prev) =>
-        prev.map((item) => {
-          const upper = (item.ticker || '').toUpperCase();
-          const p = patched[upper];
-          if (!p) return item;
-          return normalizeFeedItem(
-            {
-              ...item,
-              epsEst: p.epsEstimate ?? item.epsEst,
-              epsAct: p.epsActual ?? item.epsAct,
-              revEst: p.revenueEstimate ?? item.revEst,
-              revAct: p.revenueActual ?? item.revAct,
-              surprise: p.surprise ?? item.surprise,
-            },
-            todayStr
-          );
-        })
-      );
-    })();
+      if (patched && Object.keys(patched).length > 0) {
+        setEarnings((prev) =>
+          prev.map((item) => {
+            const upper = (item.ticker || '').toUpperCase();
+            const p = patched[upper];
+            if (!p) return item;
+            return normalizeFeedItem(
+              {
+                ...item,
+                epsEst: p.epsEstimate ?? item.epsEst,
+                epsAct: p.epsActual ?? item.epsAct,
+                revEst: p.revenueEstimate ?? item.revEst,
+                revAct: p.revenueActual ?? item.revAct,
+                surprise: p.surprise ?? item.surprise,
+              },
+              todayStr
+            );
+          })
+        );
+      }
+      setBatchTick((prev) => prev + 1);
+    }, 1200);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [apiKey, filteredItems, filteredExtraItems, fetchRevenuePatchFn, todayStr]);
+  }, [apiKey, earnings, fetchRevenuePatchFn, todayStr, batchTick]);
 
   const handleLiveLookup = async (e) => {
     e.preventDefault();
@@ -1345,6 +1356,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                     // ignore
                   }
                   attemptedPatchRef.current.clear();
+                  setBatchTick(0);
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
