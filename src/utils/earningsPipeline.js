@@ -7,8 +7,21 @@ export function hasAnnouncementTimePassed(dateStr, timeCode) {
 
 function toFiniteNumber(val) {
   if (val === null || val === undefined || val === '') return null;
-  const num = Number(val);
-  return Number.isFinite(num) ? num : null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+
+  const cleaned = String(val).replace(/[\s$,]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned.toUpperCase() === 'N/A') return null;
+
+  const suffix = cleaned.slice(-1).toUpperCase();
+  const hasSuffix = ['T', 'B', 'M', 'K'].includes(suffix);
+  const num = Number(hasSuffix ? cleaned.slice(0, -1) : cleaned);
+  if (!Number.isFinite(num)) return null;
+
+  if (suffix === 'T') return num * 1e12;
+  if (suffix === 'B') return num * 1e9;
+  if (suffix === 'M') return num * 1e6;
+  if (suffix === 'K') return num * 1e3;
+  return num;
 }
 
 export function buildEarningsRecord(primary, secondary = {}) {
