@@ -452,9 +452,19 @@ function curateEarningsList(items, todayStr) {
 }
 
 function isExcludedModelName(name = '') {
-  return /(?:^|[-_])(tts|audio|image|imagen|veo|lyria|robotics|computer-use|antigravity|deep-research|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
-    String(name).replace(/^models\//, '')
-  );
+  const clean = String(name).replace(/^models\//, '');
+  if (
+    /(?:^|[-_])(tts|audio|image|imagen|veo|lyria|robotics|computer-use|antigravity|deep-research|embedding|aqa|bis|gemma)(?:$|[-_])/i.test(
+      clean
+    )
+  ) {
+    return true;
+  }
+  // 404가 확인된 모델 제외
+  if (/^gemini-(2\.5-(flash|flash-lite|pro)|2\.0-flash)(?:-|$)/i.test(clean)) {
+    return true;
+  }
+  return false;
 }
 
 async function resolveCandidateGeminiModels(apiKey) {
@@ -462,7 +472,7 @@ async function resolveCandidateGeminiModels(apiKey) {
     return cachedResolvedModelsList;
   }
 
-  const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const fallbackList = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'];
 
   try {
     const res = await fetch(
@@ -484,8 +494,6 @@ async function resolveCandidateGeminiModels(apiKey) {
       .map((m) => String(m.name).replace(/^models\//, ''));
 
     const preferredOrder = [
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
       'gemini-3-flash-preview',
       'gemini-3.1-flash-lite-preview',
     ];
