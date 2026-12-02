@@ -627,6 +627,8 @@ export default function App() {
     });
   }, []);
 
+  const noopRevenuePatchFn = useCallback(async () => ({}), []);
+
   const fetchRevenuePatchFn = useCallback(
     async (missingTickers) => {
       if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
@@ -679,7 +681,7 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
 
   const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
     fetchCalendarFn,
-    fetchRevenuePatchFn: async () => ({}),
+    fetchRevenuePatchFn: noopRevenuePatchFn,
   });
 
   useEffect(() => {
@@ -912,13 +914,11 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
     });
   }, [extraMatchedItems, sectorFilter, statusFilter]);
 
-  // 발표완료(집계중: ANNOUNCED_PENDING) 최우선 + 매출 미반영 종목 순차 보완 (최대 2회 재시도)
+  // 발표완료(집계중: ANNOUNCED_PENDING) 최우선 + 매출 미반영 종목 순차 보완 (UI 렉 방지)
   useEffect(() => {
     if (!apiKey) return;
 
-    const normalizedAll = earnings.map((item) => normalizeFeedItem(item, todayStr));
-
-    const pendingFirst = normalizedAll
+    const pendingFirst = curated.reported
       .filter(
         (item) =>
           item.detailedStatus === 'ANNOUNCED_PENDING' &&
@@ -926,10 +926,9 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
       )
       .map((item) => item.ticker);
 
-    const reportedMissingRev = normalizedAll
+    const reportedMissingRev = curated.reported
       .filter(
         (item) =>
-          item.status === 'reported' &&
           item.revenueActual === null &&
           (!item.revAct || item.revAct === '-') &&
           (attemptCountRef.current.get(item.ticker) || 0) < 2
@@ -950,28 +949,25 @@ Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences, n
             const upper = (item.ticker || '').toUpperCase();
             const p = patched[upper];
             if (!p) return item;
-            return normalizeFeedItem(
-              {
-                ...item,
-                epsEst: p.epsEstimate ?? item.epsEst,
-                epsAct: p.epsActual ?? item.epsAct,
-                revEst: p.revenueEstimate ?? item.revEst,
-                revAct: p.revenueActual ?? item.revAct,
-                surprise: p.surprise ?? item.surprise,
-              },
-              todayStr
-            );
+            return {
+              ...item,
+              epsEst: p.epsEstimate ?? item.epsEst,
+              epsAct: p.epsActual ?? item.epsAct,
+              revEst: p.revenueEstimate ?? item.revEst,
+              revAct: p.revenueActual ?? item.revAct,
+              surprise: p.surprise ?? item.surprise,
+            };
           })
         );
       }
       setBatchTick((prev) => prev + 1);
-    }, 400);
+    }, 1500);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [apiKey, earnings, fetchRevenuePatchFn, todayStr, batchTick]);
+  }, [apiKey, curated.reported, fetchRevenuePatchFn, batchTick]);
 
   const handleLiveLookup = async (e) => {
     e.preventDefault();
@@ -1056,7 +1052,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
   };
 
   const handleOpenSummary = async (item) => {
-    const liveItem = normalizeFeedItem(item, todayStr);
+    const liveItem = item?.detailedStatus ? item : normalizeFeedItem(item, todayStr);
     setSelectedItem(liveItem);
     setSummaryText('');
     setSummaryError('');
@@ -1122,8 +1118,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
     return <PrivacyPolicyView onBack={closePrivacyPage} />;
   }
 
-  const renderCard = (item, keyPrefix) => {
-    const liveItem = normalizeFeedItem(item, todayStr);
+  const renderCard = (liveItem, keyPrefix) => {
     const isUpcoming = liveItem.detailedStatus === 'UPCOMING';
     const isPending = liveItem.detailedStatus === 'ANNOUNCED_PENDING';
     const isSaved = watchlistSet.has(liveItem.ticker.toUpperCase());
