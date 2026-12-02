@@ -487,7 +487,7 @@ async function resolveCandidateGeminiModels(apiKey) {
     return cachedResolvedModelsList;
   }
 
-  const fallbackList = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'];
+  const fallbackList = ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
 
   try {
     const res = await fetch(
@@ -509,8 +509,8 @@ async function resolveCandidateGeminiModels(apiKey) {
       .map((m) => String(m.name).replace(/^models\//, ''));
 
     const preferredOrder = [
-      'gemini-3-flash-preview',
       'gemini-3.1-flash-lite-preview',
+      'gemini-3-flash-preview',
     ];
 
     const ordered = [];
