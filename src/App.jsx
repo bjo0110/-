@@ -450,13 +450,8 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
-function isTextCapableGeminiModelName(name = '') {
-  const clean = String(name).replace(/^models\//, '').toLowerCase();
-  if (!clean.includes('gemini')) return false;
-  if (/(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)/i.test(clean)) {
-    return false;
-  }
-  return true;
+function isExcludedModelName(name = '') {
+  return /(tts|audio|live|imagen|veo|embedding|aqa|bis|gemma)/i.test(String(name));
 }
 
 async function resolveAvailableGeminiModel(apiKey) {
@@ -474,14 +469,17 @@ async function resolveAvailableGeminiModel(apiKey) {
     const data = await res.json().catch(() => ({}));
     const models = Array.isArray(data?.models) ? data.models : [];
 
-    const textModels = models
-      .filter(
-        (m) =>
-          Array.isArray(m.supportedGenerationMethods) &&
-          m.supportedGenerationMethods.includes('generateContent') &&
-          isTextCapableGeminiModelName(m.name)
-      )
-      .map((m) => m.name.replace(/^models\//, ''));
+    const candidates = models
+      .filter((m) => {
+        const cleanName = String(m?.name || '').replace(/^models\//, '');
+        if (!cleanName || isExcludedModelName(cleanName)) return false;
+        const methods = m?.supportedGenerationMethods;
+        if (Array.isArray(methods) && methods.length > 0) {
+          return methods.includes('generateContent');
+        }
+        return true;
+      })
+      .map((m) => String(m.name).replace(/^models\//, ''));
 
     const preferredOrder = [
       'gemini-2.5-flash',
@@ -492,15 +490,15 @@ async function resolveAvailableGeminiModel(apiKey) {
     ];
 
     for (const pref of preferredOrder) {
-      if (textModels.includes(pref)) {
+      if (candidates.includes(pref)) {
         cachedResolvedModelName = pref;
         return pref;
       }
     }
 
-    if (textModels.length > 0) {
-      cachedResolvedModelName = textModels[0];
-      return textModels[0];
+    if (candidates.length > 0) {
+      cachedResolvedModelName = candidates[0];
+      return candidates[0];
     }
 
     return null;
@@ -588,10 +586,6 @@ async function generateGeminiText(apiKey, prompt, { useSearch = false } = {}) {
         lastError = err;
       }
     }
-  }
-
-  if (useSearch) {
-    return generateGeminiText(apiKey, prompt, { useSearch: false });
   }
 
   throw lastError || new Error('AI 요약 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.');
