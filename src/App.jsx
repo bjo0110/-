@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Search,
@@ -23,9 +23,10 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
-const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v1';
+const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
+const ACTION_DEBOUNCE_MS = 600;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
@@ -352,6 +353,14 @@ function getTodayDateStr() {
   return `${year}-${month}-${day}`;
 }
 
+function getQuarterBucket(dateStr) {
+  const parts = String(dateStr || '').split('-');
+  const year = Number(parts[0]) || new Date().getFullYear();
+  const month = Number(parts[1]) || 1;
+  const quarter = Math.floor((month - 1) / 3) + 1;
+  return `${year}-Q${quarter}`;
+}
+
 function shiftDateStr(dateStr, deltaDays) {
   const [y, m, d] = String(dateStr).split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
@@ -479,17 +488,12 @@ function curateEarningsList(items, todayStr) {
   };
 }
 
+// 수치·상세일자 변동을 배제하고 종목·분기·상태·언어 단위로 캐시 키를 단순화
 function buildSummaryCacheKey(item, lang) {
-  return [
-    String(item.ticker || '').toUpperCase(),
-    item.date || '',
-    item.status || '',
-    lang || 'ko',
-    item.epsEst ?? '-',
-    item.epsAct ?? '-',
-    item.revEst ?? '-',
-    item.revAct ?? '-',
-  ].join('|');
+  const ticker = String(item?.ticker || '').toUpperCase();
+  const quarter = getQuarterBucket(item?.date);
+  const status = item?.status || 'upcoming';
+  return [ticker, quarter, status, lang || 'ko'].join('|');
 }
 
 function readCachedSummary(cacheKey) {
@@ -691,6 +695,11 @@ export default function App() {
   const [summaryText, setSummaryText] = useState('');
   const [summaryError, setSummaryError] = useState('');
   const [isSummarizing, setIsSummarizing] = useState(false);
+
+  const lookupLockRef = useRef(false);
+  const lastLookupAtRef = useRef(0);
+  const summaryLockRef = useRef(false);
+  const lastSummaryAtRef = useRef(0);
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
 
@@ -1094,9 +1103,17 @@ export default function App() {
     const rawQuery = searchQuery.trim();
     if (!rawQuery) return;
 
+    const now = Date.now();
+    if (lookupLockRef.current || now - lastLookupAtRef.current < ACTION_DEBOUNCE_MS) {
+      return;
+    }
+    lookupLockRef.current = true;
+    lastLookupAtRef.current = now;
+
     setErrorMsg('');
     if (!PROXY_URL) {
       setErrorMsg(t.noProxyUrl);
+      lookupLockRef.current = false;
       return;
     }
 
@@ -1170,10 +1187,16 @@ export default function App() {
       setErrorMsg(err?.message || '종목 조회 중 오류가 발생했습니다.');
     } finally {
       setIsSearching(false);
+      lookupLockRef.current = false;
     }
   };
 
   const handleOpenSummary = async (item, forceRefresh = false) => {
+    const now = Date.now();
+    if (summaryLockRef.current || now - lastSummaryAtRef.current < ACTION_DEBOUNCE_MS) {
+      return;
+    }
+
     const liveItem = item?.detailedStatus ? item : normalizeFeedItem(item, todayStr);
     setSelectedItem(liveItem);
     setSummaryError('');
@@ -1188,9 +1211,13 @@ export default function App() {
       }
     }
 
+    summaryLockRef.current = true;
+    lastSummaryAtRef.current = now;
     setSummaryText('');
+
     if (!PROXY_URL) {
       setSummaryError(t.noProxyUrl);
+      summaryLockRef.current = false;
       return;
     }
 
@@ -1204,8 +1231,9 @@ export default function App() {
         es: 'Spanish (Español)',
       };
       const targetLang = langNames[lang] || 'Korean (한국어)';
+      const quarterBucket = getQuarterBucket(liveItem.date);
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date} (${liveItem.timing}), Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
+      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Quarter: ${quarterBucket}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
       const prompt =
         liveItem.status === 'reported'
@@ -1235,6 +1263,7 @@ Write concisely in ${targetLang} with 5 bullet sections:
       );
     } finally {
       setIsSummarizing(false);
+      summaryLockRef.current = false;
     }
   };
 
@@ -1361,8 +1390,9 @@ Write concisely in ${targetLang} with 5 bullet sections:
         <div className="flex items-center justify-end border-t border-slate-800 pt-3">
           <button
             type="button"
+            disabled={isSummarizing}
             onClick={() => handleOpenSummary(liveItem)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>{t.aiSummaryBtn}</span>
