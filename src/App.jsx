@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Search,
@@ -17,8 +17,11 @@ import {
 } from 'lucide-react';
 import { SP500_ALL_CONSTITUENTS } from './sp500All';
 import { AUTO_EARNINGS_FEED } from './earningsFeed';
+import { buildEarningsRecord, formatMoneyCompact } from './utils/earningsPipeline';
+import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
+const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v1';
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
@@ -57,7 +60,9 @@ const UI_TEXT = {
     emptyWatchlist: `관심목록이 비어 있습니다. 카드의 별 아이콘을 눌러 최대 ${MAX_WATCHLIST}개까지 추가해 보세요.`,
     addTickerHint: '상단 검색창에 S&P 500 티커나 기업명을 입력하면 즉시 검색됩니다.',
     statusUpcoming: '발표예정',
+    statusPending: '발표완료 (집계중)',
     statusReported: '발표완료',
+    pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
@@ -98,7 +103,9 @@ const UI_TEXT = {
     emptyWatchlist: `Your watchlist is empty. Click the star button on any card to save up to ${MAX_WATCHLIST} stocks.`,
     addTickerHint: 'Type any S&P 500 ticker or company name above for instant search.',
     statusUpcoming: 'Upcoming',
+    statusPending: 'Reported (Syncing)',
     statusReported: 'Reported',
+    pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
@@ -139,7 +146,9 @@ const UI_TEXT = {
     emptyWatchlist: `ウォッチリストが空です。カードの星マークから最大${MAX_WATCHLIST}件まで追加できます。`,
     addTickerHint: '上の検索バーにS&P 500ティッカーまたは企業名を入力すると即座に表示されます。',
     statusUpcoming: '発表予定',
+    statusPending: '発表済 (集計中)',
     statusReported: '発表済',
+    pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
@@ -180,7 +189,9 @@ const UI_TEXT = {
     emptyWatchlist: `自选股为空。点击卡片上的星标最多可添加${MAX_WATCHLIST}只股票。`,
     addTickerHint: '在上方搜索框输入标普500代码或公司名称即可立即搜索。',
     statusUpcoming: '即将发布',
+    statusPending: '已发布 (统计中)',
     statusReported: '已发布',
+    pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
@@ -221,7 +232,9 @@ const UI_TEXT = {
     emptyWatchlist: `Tu lista de seguimiento está vacía. Toca la estrella en cualquier tarjeta para guardar hasta ${MAX_WATCHLIST}.`,
     addTickerHint: 'Escribe cualquier ticker o empresa del S&P 500 arriba para buscar al instante.',
     statusUpcoming: 'Próximo',
+    statusPending: 'Reportado (Sincronizando)',
     statusReported: 'Reportado',
+    pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
@@ -322,22 +335,70 @@ function getTodayDateStr() {
   return `${year}-${month}-${day}`;
 }
 
-function resolveLiveStatus(item, todayStr) {
-  if (!item?.date) return item.status === 'reported' ? 'reported' : 'upcoming';
-  return item.date < todayStr ? 'reported' : 'upcoming';
+function parseNumericMetric(val) {
+  if (val === null || val === undefined || val === '' || val === '-') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const str = String(val).trim().replace(/[$,]/g, '');
+  if (!str || str === '-') return null;
+  const suffix = str.slice(-1).toUpperCase();
+  const numPart = Number(str.replace(/[BMK]$/i, ''));
+  if (!Number.isFinite(numPart)) return null;
+  if (suffix === 'B') return numPart * 1e9;
+  if (suffix === 'M') return numPart * 1e6;
+  if (suffix === 'K') return numPart * 1e3;
+  return numPart;
+}
+
+function formatEpsDisplay(numVal, rawFallback, isPending, pendingText) {
+  if (numVal !== null && numVal !== undefined && Number.isFinite(numVal)) {
+    return `$${Number(numVal).toFixed(2)}`;
+  }
+  if (rawFallback && rawFallback !== '-') return rawFallback;
+  return isPending ? pendingText : '-';
+}
+
+function normalizeFeedItem(item, todayStr) {
+  const pipelineRecord = buildEarningsRecord({
+    ...item,
+    symbol: item.ticker,
+    hour: item.timing,
+    epsEstimate: parseNumericMetric(item.epsEst),
+    epsActual: parseNumericMetric(item.epsAct),
+    revenueEstimate: parseNumericMetric(item.revEst),
+    revenueActual: parseNumericMetric(item.revAct),
+  });
+
+  // 기존 필터 호환용 ('upcoming' | 'reported') + 세부 3단계 상태('UPCOMING' | 'ANNOUNCED_PENDING' | 'REPORTED')
+  const isAnnouncedOrPast =
+    pipelineRecord.status === 'REPORTED' ||
+    pipelineRecord.status === 'ANNOUNCED_PENDING' ||
+    (item.date && item.date < todayStr);
+
+  const detailedStatus =
+    pipelineRecord.status === 'REPORTED'
+      ? 'REPORTED'
+      : isAnnouncedOrPast
+      ? 'ANNOUNCED_PENDING'
+      : 'UPCOMING';
+
+  return {
+    ...item,
+    ...pipelineRecord,
+    ticker: pipelineRecord.ticker,
+    status: isAnnouncedOrPast ? 'reported' : 'upcoming',
+    detailedStatus,
+    needsFastSync:
+      detailedStatus === 'ANNOUNCED_PENDING' ||
+      (isAnnouncedOrPast && pipelineRecord.revenueActual === null),
+  };
 }
 
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
   items.forEach((item) => {
-    const ticker = (item.ticker || '').toUpperCase();
-    const liveStatus = resolveLiveStatus(item, todayStr);
-    const key = `${ticker}_${item.date}_${liveStatus}`;
-    dedupedMap.set(key, {
-      ...item,
-      ticker,
-      status: liveStatus,
-    });
+    const normalized = normalizeFeedItem(item, todayStr);
+    const key = `${normalized.ticker}_${normalized.date}_${normalized.status}`;
+    dedupedMap.set(key, normalized);
   });
 
   const allUnique = Array.from(dedupedMap.values());
@@ -461,6 +522,93 @@ export default function App() {
   const t = UI_TEXT[lang] || UI_TEXT.ko;
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
+  // 1차 캘린더 피드 공급자 (로컬 저장된 최신 보완 패치 병합)
+  const fetchCalendarFn = useCallback(async () => {
+    let cachedPatch = {};
+    try {
+      cachedPatch = JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
+    } catch {
+      cachedPatch = {};
+    }
+
+    return INITIAL_EARNINGS.map((item) => {
+      const ticker = (item.ticker || '').toUpperCase();
+      const patch = cachedPatch[ticker];
+      return patch ? { ...item, ...patch, symbol: ticker, hour: item.timing } : { ...item, symbol: ticker, hour: item.timing };
+    });
+  }, []);
+
+  // 2차 매출·실적 수치 보완 함수 (집계중이거나 매출이 비어 있는 종목만 최대 8개 배치 조회)
+  const fetchRevenuePatchFn = useCallback(
+    async (missingTickers) => {
+      if (!apiKey || !Array.isArray(missingTickers) || missingTickers.length === 0) {
+        return {};
+      }
+      const batch = missingTickers.slice(0, 8);
+      const prompt = `As of ${todayStr}, provide the latest quarterly reported EPS and Revenue (in raw USD numbers, e.g. 1850000000 for $1.85B, or null if not yet officially released) for these tickers: ${batch.join(', ')}.
+Return ONLY a valid JSON object keyed by uppercase ticker (no markdown fences):
+{
+  "TICKER": {
+    "epsEstimate": 0.79,
+    "epsActual": 0.82,
+    "revenueEstimate": 1820000000,
+    "revenueActual": 1850000000,
+    "surprise": "+3.8%"
+  }
+}`;
+
+      try {
+        const text = await generateGeminiText(apiKey, prompt);
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) return {};
+        const parsed = JSON.parse(jsonMatch[0]);
+
+        // 유효하게 확보된 수치만 로컬 캐시에 누적 저장
+        try {
+          const prevCache = JSON.parse(localStorage.getItem(PATCH_CACHE_STORAGE_KEY) || '{}');
+          Object.entries(parsed).forEach(([sym, val]) => {
+            if (val && (val.epsActual !== null || val.revenueActual !== null || val.revenueEstimate !== null)) {
+              prevCache[sym.toUpperCase()] = {
+                ...(prevCache[sym.toUpperCase()] || {}),
+                ...val,
+                epsEst: val.epsEstimate ?? prevCache[sym.toUpperCase()]?.epsEst,
+                epsAct: val.epsActual ?? prevCache[sym.toUpperCase()]?.epsAct,
+                revEst: val.revenueEstimate ?? prevCache[sym.toUpperCase()]?.revEst,
+                revAct: val.revenueActual ?? prevCache[sym.toUpperCase()]?.revAct,
+              };
+            }
+          });
+          localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
+        } catch {
+          // ignore storage quota errors
+        }
+
+        return parsed;
+      } catch {
+        return {};
+      }
+    },
+    [apiKey, todayStr]
+  );
+
+  // 발표 집중 시간대 60초 고속 자동 동기화 훅 연결
+  const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
+    fetchCalendarFn,
+    fetchRevenuePatchFn,
+  });
+
+  useEffect(() => {
+    if (syncedRecords && syncedRecords.length > 0) {
+      setEarnings((prev) => {
+        const syncedMap = new Map(syncedRecords.map((r) => [r.ticker.toUpperCase(), r]));
+        return prev.map((item) => {
+          const patch = syncedMap.get((item.ticker || '').toUpperCase());
+          return patch ? { ...item, ...patch } : item;
+        });
+      });
+    }
+  }, [syncedRecords]);
+
   useEffect(() => {
     const handlePopState = () => {
       setIsPrivacyPage(window.location.pathname === '/privacy');
@@ -573,10 +721,7 @@ export default function App() {
         (entry.company || '').toLowerCase().includes(q) ||
         (entry.sector || '').toLowerCase().includes(q);
       if (hit) {
-        matches.push({
-          ...entry,
-          status: resolveLiveStatus(entry, todayStr),
-        });
+        matches.push(normalizeFeedItem(entry, todayStr));
       }
     });
 
@@ -601,21 +746,22 @@ export default function App() {
         setErrorMsg(t.watchlistFull);
         return prev;
       }
-      const liveStatus = resolveLiveStatus(item, todayStr);
+      const normalized = normalizeFeedItem(item, todayStr);
       return [
         {
-          id: item.id || `watch-${tickerKey}-${Date.now()}`,
+          id: normalized.id || `watch-${tickerKey}-${Date.now()}`,
           ticker: tickerKey,
-          company: item.company,
-          sector: item.sector,
-          date: item.date,
-          timing: item.timing,
-          status: liveStatus,
-          epsEst: item.epsEst,
-          epsAct: item.epsAct,
-          revEst: item.revEst,
-          revAct: item.revAct,
-          surprise: item.surprise,
+          company: normalized.company,
+          sector: normalized.sector,
+          date: normalized.date,
+          timing: normalized.timing,
+          status: normalized.status,
+          detailedStatus: normalized.detailedStatus,
+          epsEst: normalized.epsEst,
+          epsAct: normalized.epsAct,
+          revEst: normalized.revEst,
+          revAct: normalized.revAct,
+          surprise: normalized.surprise,
         },
         ...prev,
       ];
@@ -635,10 +781,7 @@ export default function App() {
     } else if (statusFilter === 'reported') {
       baseList = curated.reported;
     } else if (statusFilter === 'watchlist') {
-      baseList = watchlist.slice(0, MAX_WATCHLIST).map((w) => ({
-        ...w,
-        status: resolveLiveStatus(w, todayStr),
-      }));
+      baseList = watchlist.slice(0, MAX_WATCHLIST).map((w) => normalizeFeedItem(w, todayStr));
     }
 
     return baseList.filter((item) => {
@@ -699,24 +842,25 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 
       const parsed = JSON.parse(jsonMatch[0]);
       const parsedDate = parsed.date || todayStr;
-      const liveStatus = resolveLiveStatus({ date: parsedDate, status: parsed.status }, todayStr);
+      const normalized = normalizeFeedItem(
+        {
+          id: `${parsed.ticker || rawQuery.toUpperCase()}-${parsedDate}-${Date.now()}`,
+          ticker: (parsed.ticker || rawQuery).toUpperCase(),
+          company: parsed.company || rawQuery.toUpperCase(),
+          sector: parsed.sector || 'Information Technology',
+          date: parsedDate,
+          timing: parsed.timing === 'BMO' ? 'BMO' : 'AMC',
+          status: parsed.status,
+          epsEst: parsed.epsEst || '-',
+          epsAct: parsed.epsAct || '-',
+          revEst: parsed.revEst || '-',
+          revAct: parsed.revAct || '-',
+          surprise: parsed.surprise || '-',
+        },
+        todayStr
+      );
 
-      const newRecord = {
-        id: `${parsed.ticker || rawQuery.toUpperCase()}-${parsedDate}-${Date.now()}`,
-        ticker: (parsed.ticker || rawQuery).toUpperCase(),
-        company: parsed.company || rawQuery.toUpperCase(),
-        sector: parsed.sector || 'Information Technology',
-        date: parsedDate,
-        timing: parsed.timing === 'BMO' ? 'BMO' : 'AMC',
-        status: liveStatus,
-        epsEst: parsed.epsEst || '-',
-        epsAct: parsed.epsAct || '-',
-        revEst: parsed.revEst || '-',
-        revAct: parsed.revAct || '-',
-        surprise: parsed.surprise || '-',
-      };
-
-      setEarnings((prev) => [newRecord, ...prev]);
+      setEarnings((prev) => [normalized, ...prev]);
       if (statusFilter === 'watchlist') {
         setStatusFilter('all');
       }
@@ -728,10 +872,7 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
   };
 
   const handleOpenSummary = async (item) => {
-    const liveItem = {
-      ...item,
-      status: resolveLiveStatus(item, todayStr),
-    };
+    const liveItem = normalizeFeedItem(item, todayStr);
     setSelectedItem(liveItem);
     setSummaryText('');
     setSummaryError('');
@@ -798,9 +939,30 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
   }
 
   const renderCard = (item, keyPrefix) => {
-    const liveStatus = resolveLiveStatus(item, todayStr);
-    const isUpcoming = liveStatus === 'upcoming';
-    const isSaved = watchlistSet.has(item.ticker.toUpperCase());
+    const liveItem = normalizeFeedItem(item, todayStr);
+    const isUpcoming = liveItem.detailedStatus === 'UPCOMING';
+    const isPending = liveItem.detailedStatus === 'ANNOUNCED_PENDING';
+    const isSaved = watchlistSet.has(liveItem.ticker.toUpperCase());
+
+    const epsEstDisplay = formatEpsDisplay(liveItem.epsEstimate, liveItem.epsEst, false, '-');
+    const epsActDisplay = formatEpsDisplay(
+      liveItem.epsActual,
+      liveItem.epsAct,
+      isPending,
+      t.pendingMetric
+    );
+    const revEstDisplay = formatMoneyCompact(
+      liveItem.revenueEstimate,
+      liveItem.revEst && liveItem.revEst !== '-' ? liveItem.revEst : '-'
+    );
+    const revActDisplay = formatMoneyCompact(
+      liveItem.revenueActual,
+      liveItem.revAct && liveItem.revAct !== '-'
+        ? liveItem.revAct
+        : isPending
+        ? t.pendingMetric
+        : '-'
+    );
 
     return (
       <article
@@ -811,9 +973,9 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
               <Calendar className="h-3.5 w-3.5 text-emerald-400" />
-              <span>{item.date}</span>
+              <span>{liveItem.date}</span>
               <span>·</span>
-              <span>{item.timing === 'BMO' ? t.timeBMO : t.timeAMC}</span>
+              <span>{liveItem.timing === 'BMO' ? t.timeBMO : t.timeAMC}</span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -821,6 +983,11 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
                 <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
                   <Clock className="h-3 w-3" />
                   {t.statusUpcoming}
+                </span>
+              ) : isPending ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  {t.statusPending}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
@@ -831,7 +998,7 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
 
               <button
                 type="button"
-                onClick={() => toggleWatchlist({ ...item, status: liveStatus })}
+                onClick={() => toggleWatchlist(liveItem)}
                 title={isSaved ? t.inWatchlist : t.addWatchlist}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                   isSaved
@@ -847,28 +1014,40 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
 
           <div className="mb-4">
             <div className="flex items-baseline gap-2">
-              <h2 className="text-lg font-bold text-white">{item.ticker}</h2>
-              <span className="truncate text-sm text-slate-300">{item.company}</span>
+              <h2 className="text-lg font-bold text-white">{liveItem.ticker}</h2>
+              <span className="truncate text-sm text-slate-300">{liveItem.company}</span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">{item.sector}</p>
+            <p className="mt-0.5 text-xs text-slate-400">{liveItem.sector}</p>
           </div>
 
           <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-950/80 p-3 text-xs">
             <div>
               <span className="text-slate-400">{t.epsEst}</span>
-              <p className="mt-0.5 font-semibold text-slate-100">{item.epsEst}</p>
+              <p className="mt-0.5 font-semibold text-slate-100">{epsEstDisplay}</p>
             </div>
             <div>
               <span className="text-slate-400">{t.epsAct}</span>
-              <p className="mt-0.5 font-semibold text-emerald-300">{item.epsAct}</p>
+              <p
+                className={`mt-0.5 font-semibold ${
+                  isPending && liveItem.epsActual === null ? 'text-amber-300' : 'text-emerald-300'
+                }`}
+              >
+                {epsActDisplay}
+              </p>
             </div>
             <div>
               <span className="text-slate-400">{t.revEst}</span>
-              <p className="mt-0.5 font-semibold text-slate-100">{item.revEst}</p>
+              <p className="mt-0.5 font-semibold text-slate-100">{revEstDisplay}</p>
             </div>
             <div>
               <span className="text-slate-400">{t.revAct}</span>
-              <p className="mt-0.5 font-semibold text-emerald-300">{item.revAct}</p>
+              <p
+                className={`mt-0.5 font-semibold ${
+                  isPending && liveItem.revenueActual === null ? 'text-amber-300' : 'text-emerald-300'
+                }`}
+              >
+                {revActDisplay}
+              </p>
             </div>
           </div>
         </div>
@@ -876,12 +1055,12 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
         <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
           <div className="text-xs">
             <span className="text-slate-400">{t.surprise}: </span>
-            <span className="font-semibold text-amber-300">{item.surprise}</span>
+            <span className="font-semibold text-amber-300">{liveItem.surprise}</span>
           </div>
 
           <button
             type="button"
-            onClick={() => handleOpenSummary({ ...item, status: liveStatus })}
+            onClick={() => handleOpenSummary(liveItem)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -1052,12 +1231,18 @@ Write a detailed, well-structured earnings preview strictly in ${targetLang} cov
               <button
                 type="button"
                 onClick={() => {
+                  try {
+                    localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
+                  } catch {
+                    // ignore
+                  }
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
                   setSectorFilter('all');
                   setSearchQuery('');
                   setErrorMsg('');
+                  refreshNow();
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:text-sm"
               >
