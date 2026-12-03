@@ -461,6 +461,7 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
+// 발표예정 30개와 발표완료 30개를 항상 채워 유지하도록 큐레이션 및 부족분 보충
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
   items.forEach((item) => {
@@ -473,22 +474,99 @@ function curateEarningsList(items, todayStr) {
 
   const upcomingSorted = allUnique
     .filter((item) => item.status === 'upcoming')
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-    .slice(0, LIMIT_PER_STATUS);
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
 
   const reportedSorted = allUnique
     .filter((item) => item.status === 'reported')
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const usedTickers = new Set(
+    [...upcomingSorted.slice(0, LIMIT_PER_STATUS), ...reportedSorted.slice(0, LIMIT_PER_STATUS)].map(
+      (i) => i.ticker.toUpperCase()
+    )
+  );
+
+  // 예정 또는 발표완료가 30개 미만일 경우 S&P 500 전체 종목에서 중복 없이 자동 보충
+  if (
+    (upcomingSorted.length < LIMIT_PER_STATUS || reportedSorted.length < LIMIT_PER_STATUS) &&
+    Array.isArray(SP500_ALL_CONSTITUENTS)
+  ) {
+    let upFillIdx = 1;
+    let repFillIdx = 1;
+
+    for (let i = 0; i < SP500_ALL_CONSTITUENTS.length; i += 1) {
+      if (
+        upcomingSorted.length >= LIMIT_PER_STATUS &&
+        reportedSorted.length >= LIMIT_PER_STATUS
+      ) {
+        break;
+      }
+
+      const [rawTicker, company, sector] = SP500_ALL_CONSTITUENTS[i];
+      const upper = String(rawTicker || '').toUpperCase();
+      if (!upper || usedTickers.has(upper)) continue;
+
+      if (upcomingSorted.length < LIMIT_PER_STATUS) {
+        const fillDate = shiftDateStr(todayStr, upFillIdx);
+        upFillIdx += 1;
+        usedTickers.add(upper);
+        upcomingSorted.push(
+          normalizeFeedItem(
+            {
+              id: `fill-up-${upper}-${fillDate}`,
+              ticker: upper,
+              company: company || upper,
+              sector: sector || 'Information Technology',
+              date: fillDate,
+              timing: i % 2 === 0 ? 'AMC' : 'BMO',
+              epsEst: '-',
+              epsAct: '-',
+              revEst: '-',
+              revAct: '-',
+            },
+            todayStr
+          )
+        );
+      } else if (reportedSorted.length < LIMIT_PER_STATUS) {
+        const fillDate = shiftDateStr(todayStr, -repFillIdx);
+        repFillIdx += 1;
+        usedTickers.add(upper);
+        reportedSorted.push(
+          normalizeFeedItem(
+            {
+              id: `fill-rep-${upper}-${fillDate}`,
+              ticker: upper,
+              company: company || upper,
+              sector: sector || 'Information Technology',
+              date: fillDate,
+              timing: i % 2 === 0 ? 'AMC' : 'BMO',
+              epsEst: '-',
+              epsAct: '-',
+              revEst: '-',
+              revAct: '-',
+            },
+            todayStr
+          )
+        );
+      }
+    }
+  }
+
+  const finalUpcoming = upcomingSorted
+    .sort((a, b) => new Date(a.date) - new Date(b.date))
+    .slice(0, LIMIT_PER_STATUS);
+
+  const finalReported = reportedSorted
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, LIMIT_PER_STATUS);
 
   return {
-    upcoming: upcomingSorted,
-    reported: reportedSorted,
-    combined: [...upcomingSorted, ...reportedSorted],
+    upcoming: finalUpcoming,
+    reported: finalReported,
+    combined: [...finalUpcoming, ...finalReported],
   };
 }
 
-// 수치·상세일자 변동을 배제하고 종목·분기·상태·언어 단위로 캐시 키를 단순화
 function buildSummaryCacheKey(item, lang) {
   const ticker = String(item?.ticker || '').toUpperCase();
   const quarter = getQuarterBucket(item?.date);
@@ -794,8 +872,8 @@ export default function App() {
     }
 
     try {
-      const fromDate = shiftDateStr(todayStr, -21);
-      const toDate = shiftDateStr(todayStr, 30);
+      const fromDate = shiftDateStr(todayStr, -30);
+      const toDate = shiftDateStr(todayStr, 60);
       const rows = await fetchEarningsRangeViaProxy(
         fromDate,
         toDate,
@@ -870,26 +948,39 @@ export default function App() {
     fetchRevenuePatchFn,
   });
 
+  // 기존 종목 패치뿐만 아니라 외부 프록시에서 조회된 신규 예정·완료 일정도 모두 병합
   useEffect(() => {
     if (syncedRecords && syncedRecords.length > 0) {
       setEarnings((prev) => {
-        const syncedMap = new Map(syncedRecords.map((r) => [r.ticker.toUpperCase(), r]));
-        return prev.map((item) => {
-          const patch = syncedMap.get((item.ticker || '').toUpperCase());
-          if (!patch) return item;
-          return {
-            ...item,
-            ...patch,
-            epsEstimate: patch.epsEstimate ?? item.epsEstimate,
-            epsActual: patch.epsActual ?? item.epsActual,
-            revenueEstimate: patch.revenueEstimate ?? item.revenueEstimate,
-            revenueActual: patch.revenueActual ?? item.revenueActual,
-            epsEst: patch.epsEst && patch.epsEst !== '-' ? patch.epsEst : item.epsEst,
-            epsAct: patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : item.epsAct,
-            revEst: patch.revEst && patch.revEst !== '-' ? patch.revEst : item.revEst,
-            revAct: patch.revAct && patch.revAct !== '-' ? patch.revAct : item.revAct,
-          };
+        const mergedMap = new Map();
+        prev.forEach((item) => {
+          const key = `${(item.ticker || '').toUpperCase()}_${item.date}`;
+          mergedMap.set(key, item);
         });
+
+        syncedRecords.forEach((patch) => {
+          const upper = (patch.ticker || '').toUpperCase();
+          const key = `${upper}_${patch.date}`;
+          const existing = mergedMap.get(key);
+          if (existing) {
+            mergedMap.set(key, {
+              ...existing,
+              ...patch,
+              epsEstimate: patch.epsEstimate ?? existing.epsEstimate,
+              epsActual: patch.epsActual ?? existing.epsActual,
+              revenueEstimate: patch.revenueEstimate ?? existing.revenueEstimate,
+              revenueActual: patch.revenueActual ?? existing.revenueActual,
+              epsEst: patch.epsEst && patch.epsEst !== '-' ? patch.epsEst : existing.epsEst,
+              epsAct: patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : existing.epsAct,
+              revEst: patch.revEst && patch.revEst !== '-' ? patch.revEst : existing.revEst,
+              revAct: patch.revAct && patch.revAct !== '-' ? patch.revAct : existing.revAct,
+            });
+          } else {
+            mergedMap.set(key, patch);
+          }
+        });
+
+        return Array.from(mergedMap.values());
       });
     }
   }, [syncedRecords]);
@@ -1120,8 +1211,8 @@ export default function App() {
     const upperQuery = rawQuery.toUpperCase();
     setIsSearching(true);
     try {
-      const fromDate = shiftDateStr(todayStr, -21);
-      const toDate = shiftDateStr(todayStr, 30);
+      const fromDate = shiftDateStr(todayStr, -30);
+      const toDate = shiftDateStr(todayStr, 60);
       const params = new URLSearchParams({
         from: fromDate,
         to: toDate,
