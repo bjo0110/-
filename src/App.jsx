@@ -42,7 +42,7 @@ const UI_TEXT = {
     searchPlaceholder: 'S&P 500 전 종목 즉시 검색 (예: INTC, LLY, XOM, PLTR, AAPL)',
     searchBtn: '실시간 조회',
     searching: '조회 중...',
-    all: '전체 (60)',
+    all: '전체',
     upcoming: '예정 (빠른 순 30개)',
     reported: '발표완료 (최근 순 30개)',
     watchlistTab: (count) => `관심목록 (${count}/${MAX_WATCHLIST})`,
@@ -63,7 +63,7 @@ const UI_TEXT = {
     regenerate: '다시 심층 분석',
     close: '닫기',
     noResults: '조건에 맞는 실적 발표 일정이 없습니다.',
-    extraResultsTitle: 'S&P 500 전 종목 즉시 검색 결과 (기본 60개 외 · 자동동기화·기록보존)',
+    extraResultsTitle: 'S&P 500 전 종목 즉시 검색 결과 (기본 목록 외 · 자동동기화·기록보존)',
     emptyWatchlist: `관심목록이 비어 있습니다. 카드의 별 아이콘을 눌러 최대 ${MAX_WATCHLIST}개까지 추가해 보세요.`,
     addTickerHint: '상단 검색창에 S&P 500 티커나 기업명을 입력하면 즉시 검색됩니다.',
     statusUpcoming: '발표예정',
@@ -87,7 +87,7 @@ const UI_TEXT = {
     searchPlaceholder: 'Instant search across S&P 500 (e.g. INTC, LLY, XOM, PLTR, AAPL)',
     searchBtn: 'Live Lookup',
     searching: 'Looking up...',
-    all: 'All (60)',
+    all: 'All',
     upcoming: 'Upcoming (Earliest 30)',
     reported: 'Reported (Latest 30)',
     watchlistTab: (count) => `Watchlist (${count}/${MAX_WATCHLIST})`,
@@ -108,7 +108,7 @@ const UI_TEXT = {
     regenerate: 'Re-analyze',
     close: 'Close',
     noResults: 'No earnings events match your current filters.',
-    extraResultsTitle: 'Instant S&P 500 Matches (Outside Core 60 · Auto-Synced)',
+    extraResultsTitle: 'Instant S&P 500 Matches (Outside Core List · Auto-Synced)',
     emptyWatchlist: `Your watchlist is empty. Click the star button on any card to save up to ${MAX_WATCHLIST} stocks.`,
     addTickerHint: 'Type any S&P 500 ticker or company name above for instant search.',
     statusUpcoming: 'Upcoming',
@@ -132,7 +132,7 @@ const UI_TEXT = {
     searchPlaceholder: 'S&P 500 全銘柄を即時検索 (例: INTC, LLY, XOM, PLTR, AAPL)',
     searchBtn: 'リアルタイム検索',
     searching: '検索中...',
-    all: 'すべて (60)',
+    all: 'すべて',
     upcoming: '予定（早い順 30件）',
     reported: '発表済（最新順 30件）',
     watchlistTab: (count) => `ウォッチリスト (${count}/${MAX_WATCHLIST})`,
@@ -153,7 +153,7 @@ const UI_TEXT = {
     regenerate: '再分析',
     close: '閉じる',
     noResults: '条件に一致する決算発表がありません。',
-    extraResultsTitle: 'S&P 500 即時検索結果（基本60銘柄以外・自動同期・履歴保持）',
+    extraResultsTitle: 'S&P 500 即時検索結果（基本リスト以外・自動同期・履歴保持）',
     emptyWatchlist: `ウォッチリストが空です。カードの星マークから最大${MAX_WATCHLIST}件まで追加できます。`,
     addTickerHint: '上の検索バーにS&P 500ティッカーまたは企業名を入力すると即座に表示されます。',
     statusUpcoming: '発表予定',
@@ -177,7 +177,7 @@ const UI_TEXT = {
     searchPlaceholder: '即时搜索标普500全成分股（如 INTC, LLY, XOM, PLTR, AAPL）',
     searchBtn: '实时查询',
     searching: '查询中...',
-    all: '全部 (60)',
+    all: '全部',
     upcoming: '即将发布（最早30条）',
     reported: '已发布（最新30条）',
     watchlistTab: (count) => `自选股 (${count}/${MAX_WATCHLIST})`,
@@ -198,7 +198,7 @@ const UI_TEXT = {
     regenerate: '重新分析',
     close: '关闭',
     noResults: '没有符合当前筛选条件的财报日程。',
-    extraResultsTitle: '标普500全成分股即时匹配（60只核心之外·自动同步·保留记录）',
+    extraResultsTitle: '标普500全成分股即时匹配（核心列表之外·自动同步·保留记录）',
     emptyWatchlist: `自选股为空。点击卡片上的星标最多可添加${MAX_WATCHLIST}只股票。`,
     addTickerHint: '在上方搜索框输入标普500代码或公司名称即可立即搜索。',
     statusUpcoming: '即将发布',
@@ -222,7 +222,7 @@ const UI_TEXT = {
     searchPlaceholder: 'Búsqueda instantánea en S&P 500 (ej. INTC, LLY, XOM, PLTR, AAPL)',
     searchBtn: 'Consulta en vivo',
     searching: 'Consultando...',
-    all: 'Todos (60)',
+    all: 'Todos',
     upcoming: 'Próximos (Primeros 30)',
     reported: 'Reportados (Últimos 30)',
     watchlistTab: (count) => `Seguimiento (${count}/${MAX_WATCHLIST})`,
@@ -243,7 +243,7 @@ const UI_TEXT = {
     regenerate: 'Reanalizar',
     close: 'Cerrar',
     noResults: 'No hay eventos que coincidan con los filtros actuales.',
-    extraResultsTitle: 'Coincidencias instantáneas S&P 500 (fuera de las 60 · sincronizado)',
+    extraResultsTitle: 'Coincidencias instantáneas S&P 500 (fuera de lista principal · sincronizado)',
     emptyWatchlist: `Tu lista de seguimiento está vacía. Toca la estrella en cualquier tarjeta para guardar hasta ${MAX_WATCHLIST}.`,
     addTickerHint: 'Escribe cualquier ticker o empresa del S&P 500 arriba para buscar al instante.',
     statusUpcoming: 'Próximo',
@@ -461,7 +461,7 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
-// 발표예정 30개와 발표완료 30개를 항상 채워 유지하도록 큐레이션 및 부족분 보충
+// 실제 데이터만 사용하여 예정(빠른 순 최대 30개), 발표완료(최근 발표한 순 최대 30개) 정렬
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
   items.forEach((item) => {
@@ -474,96 +474,33 @@ function curateEarningsList(items, todayStr) {
 
   const upcomingSorted = allUnique
     .filter((item) => item.status === 'upcoming')
-    .sort((a, b) => new Date(a.date) - new Date(b.date));
+    .sort((a, b) => {
+      const dateDiff = String(a.date || '').localeCompare(String(b.date || ''));
+      if (dateDiff !== 0) return dateDiff;
+      const timeWeightA = a.timing === 'BMO' ? 0 : 1;
+      const timeWeightB = b.timing === 'BMO' ? 0 : 1;
+      if (timeWeightA !== timeWeightB) return timeWeightA - timeWeightB;
+      return String(a.ticker || '').localeCompare(String(b.ticker || ''));
+    })
+    .slice(0, LIMIT_PER_STATUS);
 
   const reportedSorted = allUnique
     .filter((item) => item.status === 'reported')
-    .sort((a, b) => new Date(b.date) - new Date(a.date));
-
-  const usedTickers = new Set(
-    [...upcomingSorted.slice(0, LIMIT_PER_STATUS), ...reportedSorted.slice(0, LIMIT_PER_STATUS)].map(
-      (i) => i.ticker.toUpperCase()
-    )
-  );
-
-  // 예정 또는 발표완료가 30개 미만일 경우 S&P 500 전체 종목에서 중복 없이 자동 보충
-  if (
-    (upcomingSorted.length < LIMIT_PER_STATUS || reportedSorted.length < LIMIT_PER_STATUS) &&
-    Array.isArray(SP500_ALL_CONSTITUENTS)
-  ) {
-    let upFillIdx = 1;
-    let repFillIdx = 1;
-
-    for (let i = 0; i < SP500_ALL_CONSTITUENTS.length; i += 1) {
-      if (
-        upcomingSorted.length >= LIMIT_PER_STATUS &&
-        reportedSorted.length >= LIMIT_PER_STATUS
-      ) {
-        break;
-      }
-
-      const [rawTicker, company, sector] = SP500_ALL_CONSTITUENTS[i];
-      const upper = String(rawTicker || '').toUpperCase();
-      if (!upper || usedTickers.has(upper)) continue;
-
-      if (upcomingSorted.length < LIMIT_PER_STATUS) {
-        const fillDate = shiftDateStr(todayStr, upFillIdx);
-        upFillIdx += 1;
-        usedTickers.add(upper);
-        upcomingSorted.push(
-          normalizeFeedItem(
-            {
-              id: `fill-up-${upper}-${fillDate}`,
-              ticker: upper,
-              company: company || upper,
-              sector: sector || 'Information Technology',
-              date: fillDate,
-              timing: i % 2 === 0 ? 'AMC' : 'BMO',
-              epsEst: '-',
-              epsAct: '-',
-              revEst: '-',
-              revAct: '-',
-            },
-            todayStr
-          )
-        );
-      } else if (reportedSorted.length < LIMIT_PER_STATUS) {
-        const fillDate = shiftDateStr(todayStr, -repFillIdx);
-        repFillIdx += 1;
-        usedTickers.add(upper);
-        reportedSorted.push(
-          normalizeFeedItem(
-            {
-              id: `fill-rep-${upper}-${fillDate}`,
-              ticker: upper,
-              company: company || upper,
-              sector: sector || 'Information Technology',
-              date: fillDate,
-              timing: i % 2 === 0 ? 'AMC' : 'BMO',
-              epsEst: '-',
-              epsAct: '-',
-              revEst: '-',
-              revAct: '-',
-            },
-            todayStr
-          )
-        );
-      }
-    }
-  }
-
-  const finalUpcoming = upcomingSorted
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-    .slice(0, LIMIT_PER_STATUS);
-
-  const finalReported = reportedSorted
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .sort((a, b) => {
+      const dateDiff = String(b.date || '').localeCompare(String(a.date || ''));
+      if (dateDiff !== 0) return dateDiff;
+      // 같은 날 발표한 경우 장 마감 후(AMC)가 장 시작 전(BMO)보다 더 최근
+      const timeWeightA = a.timing === 'AMC' ? 0 : 1;
+      const timeWeightB = b.timing === 'AMC' ? 0 : 1;
+      if (timeWeightA !== timeWeightB) return timeWeightA - timeWeightB;
+      return String(a.ticker || '').localeCompare(String(b.ticker || ''));
+    })
     .slice(0, LIMIT_PER_STATUS);
 
   return {
-    upcoming: finalUpcoming,
-    reported: finalReported,
-    combined: [...finalUpcoming, ...finalReported],
+    upcoming: upcomingSorted,
+    reported: reportedSorted,
+    combined: [...upcomingSorted, ...reportedSorted],
   };
 }
 
@@ -872,7 +809,7 @@ export default function App() {
     }
 
     try {
-      const fromDate = shiftDateStr(todayStr, -30);
+      const fromDate = shiftDateStr(todayStr, -45);
       const toDate = shiftDateStr(todayStr, 60);
       const rows = await fetchEarningsRangeViaProxy(
         fromDate,
@@ -948,7 +885,6 @@ export default function App() {
     fetchRevenuePatchFn,
   });
 
-  // 기존 종목 패치뿐만 아니라 외부 프록시에서 조회된 신규 예정·완료 일정도 모두 병합
   useEffect(() => {
     if (syncedRecords && syncedRecords.length > 0) {
       setEarnings((prev) => {
@@ -1211,7 +1147,7 @@ export default function App() {
     const upperQuery = rawQuery.toUpperCase();
     setIsSearching(true);
     try {
-      const fromDate = shiftDateStr(todayStr, -30);
+      const fromDate = shiftDateStr(todayStr, -45);
       const toDate = shiftDateStr(todayStr, 60);
       const params = new URLSearchParams({
         from: fromDate,
@@ -1598,7 +1534,7 @@ Write concisely in ${targetLang} with 5 bullet sections:
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >
-                {t.all}
+                {`${t.all} (${curated.combined.length})`}
               </button>
               <button
                 type="button"
