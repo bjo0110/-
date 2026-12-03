@@ -432,17 +432,21 @@ function normalizeFeedItem(item, todayStr) {
   const finalRevEst = pipelineRecord.revenueEstimate ?? revEstNum;
   const finalRevAct = pipelineRecord.revenueActual ?? revActNum;
 
-  const isAnnouncedOrPast =
-    pipelineRecord.status === 'REPORTED' ||
-    pipelineRecord.status === 'ANNOUNCED_PENDING' ||
-    (item.date && item.date < todayStr);
+  const isFutureDate = Boolean(item.date && todayStr && item.date > todayStr);
 
-  const detailedStatus =
-    pipelineRecord.status === 'REPORTED'
-      ? 'REPORTED'
-      : isAnnouncedOrPast
-      ? 'ANNOUNCED_PENDING'
-      : 'UPCOMING';
+  const isAnnouncedOrPast =
+    !isFutureDate &&
+    (pipelineRecord.status === 'REPORTED' ||
+      pipelineRecord.status === 'ANNOUNCED_PENDING' ||
+      (item.date && item.date < todayStr));
+
+  const detailedStatus = isFutureDate
+    ? 'UPCOMING'
+    : pipelineRecord.status === 'REPORTED'
+    ? 'REPORTED'
+    : isAnnouncedOrPast
+    ? 'ANNOUNCED_PENDING'
+    : 'UPCOMING';
 
   return {
     ...item,
