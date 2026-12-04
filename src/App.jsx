@@ -35,6 +35,17 @@ const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '')
 
 let quotaCooldownUntil = 0;
 
+const INITIAL_FEED_BY_TICKER = (() => {
+  const map = new Map();
+  (INITIAL_EARNINGS || []).forEach((item) => {
+    const upper = String(item?.ticker || '').toUpperCase();
+    if (upper && !map.has(upper)) {
+      map.set(upper, item);
+    }
+  });
+  return map;
+})();
+
 const UI_TEXT = {
   ko: {
     title: 'S&P 500 실시간 실적발표 허브',
@@ -388,26 +399,60 @@ function parseNumericMetric(val) {
 function hasValidDisplayText(val) {
   if (val === null || val === undefined) return false;
   const str = String(val).trim();
-  return str !== '' && str !== '-' && str.toUpperCase() !== 'N/A';
+  return str !== '' && str !== '-' && str.toUpperCase() !== 'N/A' && !str.includes('집계중') && !str.includes('Syncing');
 }
 
 function mergeTwoEarningsItems(baseItem, incomingItem) {
-  const nextEpsEst = incomingItem.epsEstimate ?? baseItem.epsEstimate;
-  const nextEpsAct = incomingItem.epsActual ?? baseItem.epsActual;
-  const nextRevEst = incomingItem.revenueEstimate ?? baseItem.revenueEstimate;
-  const nextRevAct = incomingItem.revenueActual ?? baseItem.revenueActual;
+  const upper = String(incomingItem?.ticker || baseItem?.ticker || '').toUpperCase();
+  const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
+
+  const nextEpsEst =
+    incomingItem?.epsEstimate ??
+    baseItem?.epsEstimate ??
+    parseNumericMetric(incomingItem?.epsEst) ??
+    parseNumericMetric(baseItem?.epsEst) ??
+    parseNumericMetric(seed.epsEstimate ?? seed.epsEst);
+
+  const nextEpsAct =
+    incomingItem?.epsActual ??
+    baseItem?.epsActual ??
+    parseNumericMetric(incomingItem?.epsAct) ??
+    parseNumericMetric(baseItem?.epsAct) ??
+    parseNumericMetric(seed.epsActual ?? seed.epsAct);
+
+  const nextRevEst =
+    incomingItem?.revenueEstimate ??
+    baseItem?.revenueEstimate ??
+    parseNumericMetric(incomingItem?.revEst) ??
+    parseNumericMetric(baseItem?.revEst) ??
+    parseNumericMetric(seed.revenueEstimate ?? seed.revEst);
+
+  const nextRevAct =
+    incomingItem?.revenueActual ??
+    baseItem?.revenueActual ??
+    parseNumericMetric(incomingItem?.revAct) ??
+    parseNumericMetric(baseItem?.revAct) ??
+    parseNumericMetric(seed.revenueActual ?? seed.revAct);
+
+  const pickText = (incTxt, baseTxt, seedTxt) => {
+    if (hasValidDisplayText(incTxt)) return incTxt;
+    if (hasValidDisplayText(baseTxt)) return baseTxt;
+    if (hasValidDisplayText(seedTxt)) return seedTxt;
+    return '-';
+  };
 
   return {
+    ...seed,
     ...baseItem,
     ...incomingItem,
     epsEstimate: nextEpsEst,
     epsActual: nextEpsAct,
     revenueEstimate: nextRevEst,
     revenueActual: nextRevAct,
-    epsEst: hasValidDisplayText(incomingItem.epsEst) ? incomingItem.epsEst : baseItem.epsEst,
-    epsAct: hasValidDisplayText(incomingItem.epsAct) ? incomingItem.epsAct : baseItem.epsAct,
-    revEst: hasValidDisplayText(incomingItem.revEst) ? incomingItem.revEst : baseItem.revEst,
-    revAct: hasValidDisplayText(incomingItem.revAct) ? incomingItem.revAct : baseItem.revAct,
+    epsEst: pickText(incomingItem?.epsEst, baseItem?.epsEst, seed.epsEst),
+    epsAct: pickText(incomingItem?.epsAct, baseItem?.epsAct, seed.epsAct),
+    revEst: pickText(incomingItem?.revEst, baseItem?.revEst, seed.revEst),
+    revAct: pickText(incomingItem?.revAct, baseItem?.revAct, seed.revAct),
   };
 }
 
@@ -438,15 +483,19 @@ function getActualMetricColorClass(actualNum, estimateNum, isPending) {
 }
 
 function normalizeFeedItem(item, todayStr) {
-  const epsEstNum = parseNumericMetric(item.epsEstimate ?? item.epsEst);
-  const epsActNum = parseNumericMetric(item.epsActual ?? item.epsAct);
-  const revEstNum = parseNumericMetric(item.revenueEstimate ?? item.revEst);
-  const revActNum = parseNumericMetric(item.revenueActual ?? item.revAct);
+  const upper = String(item?.ticker || item?.symbol || '').toUpperCase();
+  const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
+  const enriched = mergeTwoEarningsItems(seed, item);
+
+  const epsEstNum = parseNumericMetric(enriched.epsEstimate ?? enriched.epsEst);
+  const epsActNum = parseNumericMetric(enriched.epsActual ?? enriched.epsAct);
+  const revEstNum = parseNumericMetric(enriched.revenueEstimate ?? enriched.revEst);
+  const revActNum = parseNumericMetric(enriched.revenueActual ?? enriched.revAct);
 
   const pipelineRecord = buildEarningsRecord({
-    ...item,
-    symbol: item.ticker,
-    hour: item.timing,
+    ...enriched,
+    symbol: enriched.ticker,
+    hour: enriched.timing,
     epsEstimate: epsEstNum,
     epsActual: epsActNum,
     revenueEstimate: revEstNum,
@@ -458,40 +507,47 @@ function normalizeFeedItem(item, todayStr) {
   const finalRevEst = pipelineRecord.revenueEstimate ?? revEstNum;
   const finalRevAct = pipelineRecord.revenueActual ?? revActNum;
 
-  const isFutureDate = Boolean(item.date && todayStr && item.date > todayStr);
+  const isFutureDate = Boolean(enriched.date && todayStr && enriched.date > todayStr);
+
+  const hasAnyActual =
+    finalEpsAct !== null ||
+    finalRevAct !== null ||
+    hasValidDisplayText(enriched.epsAct) ||
+    hasValidDisplayText(enriched.revAct);
 
   const isAnnouncedOrPast =
     !isFutureDate &&
     (pipelineRecord.status === 'REPORTED' ||
       pipelineRecord.status === 'ANNOUNCED_PENDING' ||
-      (item.date && item.date < todayStr));
+      hasAnyActual ||
+      (enriched.date && enriched.date < todayStr));
 
   const detailedStatus = isFutureDate
     ? 'UPCOMING'
-    : pipelineRecord.status === 'REPORTED'
+    : pipelineRecord.status === 'REPORTED' || hasAnyActual
     ? 'REPORTED'
     : isAnnouncedOrPast
     ? 'ANNOUNCED_PENDING'
     : 'UPCOMING';
 
   return {
-    ...item,
+    ...enriched,
     ...pipelineRecord,
     epsEstimate: finalEpsEst,
     epsActual: finalEpsAct,
     revenueEstimate: finalRevEst,
     revenueActual: finalRevAct,
-    epsEst: hasValidDisplayText(item.epsEst) ? item.epsEst : pipelineRecord.epsEst,
-    epsAct: hasValidDisplayText(item.epsAct) ? item.epsAct : pipelineRecord.epsAct,
-    revEst: hasValidDisplayText(item.revEst) ? item.revEst : pipelineRecord.revEst,
-    revAct: hasValidDisplayText(item.revAct) ? item.revAct : pipelineRecord.revAct,
+    epsEst: hasValidDisplayText(enriched.epsEst) ? enriched.epsEst : pipelineRecord.epsEst,
+    epsAct: hasValidDisplayText(enriched.epsAct) ? enriched.epsAct : pipelineRecord.epsAct,
+    revEst: hasValidDisplayText(enriched.revEst) ? enriched.revEst : pipelineRecord.revEst,
+    revAct: hasValidDisplayText(enriched.revAct) ? enriched.revAct : pipelineRecord.revAct,
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
-      (isAnnouncedOrPast && finalRevAct === null) ||
-      finalRevEst === null,
+      (isAnnouncedOrPast && finalRevAct === null && !hasValidDisplayText(enriched.revAct)) ||
+      (finalRevEst === null && !hasValidDisplayText(enriched.revEst)),
   };
 }
 
@@ -507,8 +563,16 @@ function curateEarningsList(items, todayStr) {
     if (!prev) {
       dedupedMap.set(key, normalized);
     } else {
-      const prevHasActual = prev.epsActual !== null || prev.revenueActual !== null;
-      const currHasActual = normalized.epsActual !== null || normalized.revenueActual !== null;
+      const prevHasActual =
+        prev.epsActual !== null ||
+        prev.revenueActual !== null ||
+        hasValidDisplayText(prev.epsAct) ||
+        hasValidDisplayText(prev.revAct);
+      const currHasActual =
+        normalized.epsActual !== null ||
+        normalized.revenueActual !== null ||
+        hasValidDisplayText(normalized.epsAct) ||
+        hasValidDisplayText(normalized.revAct);
       const prevIsReported = prev.status === 'reported';
       const currIsReported = normalized.status === 'reported';
 
@@ -519,11 +583,11 @@ function curateEarningsList(items, todayStr) {
           prevIsReported === currIsReported &&
           String(normalized.date || '') >= String(prev.date || ''));
 
-      if (currIsNewerOrBetter) {
-        dedupedMap.set(key, mergeTwoEarningsItems(prev, normalized));
-      } else {
-        dedupedMap.set(key, mergeTwoEarningsItems(normalized, prev));
-      }
+      const merged = currIsNewerOrBetter
+        ? mergeTwoEarningsItems(prev, normalized)
+        : mergeTwoEarningsItems(normalized, prev);
+
+      dedupedMap.set(key, normalizeFeedItem(merged, todayStr));
     }
   });
 
@@ -724,10 +788,14 @@ async function fetchEarningsRangeViaProxy(fromDate, toDate, sp500MetaMap, baseFe
         date: row.date || base.date || fromDate,
         timing,
         hour: timing,
-        epsEstimate: row.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
-        epsActual: row.epsActual ?? base.epsActual ?? base.epsAct ?? null,
-        revenueEstimate: row.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
-        revenueActual: row.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
+        epsEstimate: parseNumericMetric(row.epsEstimate) ?? parseNumericMetric(base.epsEstimate ?? base.epsEst),
+        epsActual: parseNumericMetric(row.epsActual) ?? parseNumericMetric(base.epsActual ?? base.epsAct),
+        revenueEstimate: parseNumericMetric(row.revenueEstimate) ?? parseNumericMetric(base.revenueEstimate ?? base.revEst),
+        revenueActual: parseNumericMetric(row.revenueActual) ?? parseNumericMetric(base.revenueActual ?? base.revAct),
+        epsEst: base.epsEst,
+        epsAct: base.epsAct,
+        revEst: base.revEst,
+        revAct: base.revAct,
       };
     });
 }
@@ -909,7 +977,7 @@ export default function App() {
           if (existing) {
             mergedMap.set(key, mergeTwoEarningsItems(existing, patch));
           } else {
-            mergedMap.set(key, patch);
+            mergedMap.set(key, mergeTwoEarningsItems({}, patch));
           }
         });
 
@@ -968,7 +1036,7 @@ export default function App() {
     const cachedPatch = readCachedPatchMap();
 
     Object.entries(cachedPatch).forEach(([upper, patch]) => {
-      map.set(upper, { ...patch, ticker: upper });
+      map.set(upper, mergeTwoEarningsItems({}, { ...patch, ticker: upper }));
     });
 
     watchlist.forEach((wItem) => {
@@ -1003,17 +1071,18 @@ export default function App() {
       const monthOffset = (idx % 3) + 1;
       const dayNum = String((idx % 25) + 1).padStart(2, '0');
       const fallbackDate = monthOffset === 1 ? `2026-12-${dayNum}` : `2027-0${monthOffset}-${dayNum}`;
+      const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
       combinedMasterMap.set(upper, {
         id: `sp500-${upper}`,
         ticker: upper,
-        company: company || upper,
-        sector: sector || 'Information Technology',
-        date: fallbackDate,
-        timing: idx % 2 === 0 ? 'AMC' : 'BMO',
-        epsEst: '-',
-        epsAct: '-',
-        revEst: '-',
-        revAct: '-',
+        company: seed.company || company || upper,
+        sector: seed.sector || sector || 'Information Technology',
+        date: seed.date || fallbackDate,
+        timing: seed.timing || (idx % 2 === 0 ? 'AMC' : 'BMO'),
+        epsEst: seed.epsEst || '-',
+        epsAct: seed.epsAct || '-',
+        revEst: seed.revEst || '-',
+        revAct: seed.revAct || '-',
       });
     });
 
