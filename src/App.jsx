@@ -361,6 +361,43 @@ function getQuarterBucket(dateStr) {
   return `${year}-Q${quarter}`;
 }
 
+function isMeaningfulText(val) {
+  if (val === null || val === undefined) return false;
+  const s = String(val).trim();
+  return (
+    s !== '' &&
+    s !== '-' &&
+    s.toUpperCase() !== 'N/A' &&
+    !s.includes('집계중') &&
+    !s.includes('Syncing')
+  );
+}
+
+function mergeSafely(olderItem, newerItem) {
+  return {
+    ...olderItem,
+    ...newerItem,
+    date: newerItem.date || olderItem.date,
+    timing: newerItem.timing || olderItem.timing,
+    status:
+      newerItem.status === 'reported' || olderItem.status === 'reported'
+        ? 'reported'
+        : 'upcoming',
+    detailedStatus:
+      newerItem.detailedStatus === 'REPORTED' || olderItem.detailedStatus === 'REPORTED'
+        ? 'REPORTED'
+        : newerItem.detailedStatus || olderItem.detailedStatus,
+    epsEstimate: newerItem.epsEstimate ?? olderItem.epsEstimate ?? null,
+    epsActual: newerItem.epsActual ?? olderItem.epsActual ?? null,
+    revenueEstimate: newerItem.revenueEstimate ?? olderItem.revenueEstimate ?? null,
+    revenueActual: newerItem.revenueActual ?? olderItem.revenueActual ?? null,
+    epsEst: isMeaningfulText(newerItem.epsEst) ? newerItem.epsEst : olderItem.epsEst,
+    epsAct: isMeaningfulText(newerItem.epsAct) ? newerItem.epsAct : olderItem.epsAct,
+    revEst: isMeaningfulText(newerItem.revEst) ? newerItem.revEst : olderItem.revEst,
+    revAct: isMeaningfulText(newerItem.revAct) ? newerItem.revAct : olderItem.revAct,
+  };
+}
+
 function shiftDateStr(dateStr, deltaDays) {
   const [y, m, d] = String(dateStr).split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
@@ -468,10 +505,28 @@ function normalizeFeedItem(item, todayStr) {
 // 실제 데이터만 사용하여 예정(빠른 순 최대 30개), 발표완료(최근 발표한 순 최대 30개) 정렬
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
+
   items.forEach((item) => {
     const normalized = normalizeFeedItem(item, todayStr);
-    const key = `${normalized.ticker}_${normalized.date}_${normalized.status}`;
-    dedupedMap.set(key, normalized);
+    const key = `${normalized.ticker}_${getQuarterBucket(normalized.date)}`;
+    const prev = dedupedMap.get(key);
+
+    if (!prev) {
+      dedupedMap.set(key, normalized);
+    } else {
+      const prevHasActual = prev.epsActual !== null || prev.revenueActual !== null;
+      const currHasActual = normalized.epsActual !== null || normalized.revenueActual !== null;
+      const currIsNewer =
+        (!prevHasActual && currHasActual) ||
+        (prevHasActual === currHasActual &&
+          String(normalized.date || '') >= String(prev.date || ''));
+
+      const merged = currIsNewer
+        ? mergeSafely(prev, normalized)
+        : mergeSafely(normalized, prev);
+
+      dedupedMap.set(key, merged);
+    }
   });
 
   const allUnique = Array.from(dedupedMap.values());
@@ -493,7 +548,6 @@ function curateEarningsList(items, todayStr) {
     .sort((a, b) => {
       const dateDiff = String(b.date || '').localeCompare(String(a.date || ''));
       if (dateDiff !== 0) return dateDiff;
-      // 같은 날 발표한 경우 장 마감 후(AMC)가 장 시작 전(BMO)보다 더 최근
       const timeWeightA = a.timing === 'AMC' ? 0 : 1;
       const timeWeightB = b.timing === 'AMC' ? 0 : 1;
       if (timeWeightA !== timeWeightB) return timeWeightA - timeWeightB;
@@ -509,10 +563,12 @@ function curateEarningsList(items, todayStr) {
 }
 
 function buildSummaryCacheKey(item, lang) {
-  const ticker = String(item?.ticker || '').toUpperCase();
-  const quarter = getQuarterBucket(item?.date);
-  const status = item?.status || 'upcoming';
-  return [ticker, quarter, status, lang || 'ko'].join('|');
+  return [
+    String(item?.ticker || '').toUpperCase(),
+    item?.date || '',
+    item?.status || 'upcoming',
+    lang || 'ko',
+  ].join('|');
 }
 
 function readCachedSummary(cacheKey) {
@@ -617,21 +673,16 @@ function writeCachedPatchEntries(entriesObj) {
       }
       const upper = sym.toUpperCase();
       const prev = prevCache[upper] || {};
-      const nextEpsEst = epsEst ?? prev.epsEstimate ?? null;
-      const nextEpsAct = epsAct ?? prev.epsActual ?? null;
-      const nextRevEst = revEst ?? prev.revenueEstimate ?? null;
-      const nextRevAct = revAct ?? prev.revenueActual ?? null;
-
       prevCache[upper] = {
         ...prev,
-        epsEstimate: nextEpsEst,
-        epsActual: nextEpsAct,
-        revenueEstimate: nextRevEst,
-        revenueActual: nextRevAct,
-        epsEst: nextEpsEst !== null ? nextEpsEst : prev.epsEst ?? '-',
-        epsAct: nextEpsAct !== null ? nextEpsAct : prev.epsAct ?? '-',
-        revEst: nextRevEst !== null ? nextRevEst : prev.revEst ?? '-',
-        revAct: nextRevAct !== null ? nextRevAct : prev.revAct ?? '-',
+        epsEstimate: epsEst ?? prev.epsEstimate ?? null,
+        epsActual: epsAct ?? prev.epsActual ?? null,
+        revenueEstimate: revEst ?? prev.revenueEstimate ?? null,
+        revenueActual: revAct ?? prev.revenueActual ?? null,
+        epsEst: epsEst !== null ? epsEst : prev.epsEst ?? '-',
+        epsAct: epsAct !== null ? epsAct : prev.epsAct ?? '-',
+        revEst: revEst !== null ? revEst : prev.revEst ?? '-',
+        revAct: revAct !== null ? revAct : prev.revAct ?? '-',
       };
     });
     localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
@@ -690,7 +741,7 @@ export default function App() {
     const cached = readCachedPatchMap();
     return INITIAL_EARNINGS.map((item) => {
       const upper = (item.ticker || '').toUpperCase();
-      return cached[upper] ? { ...item, ...cached[upper] } : item;
+      return cached[upper] ? mergeSafely(item, cached[upper]) : item;
     });
   });
   const [statusFilter, setStatusFilter] = useState('all');
@@ -756,21 +807,7 @@ export default function App() {
         const upper = (item.ticker || '').toUpperCase();
         const p = patchedMap[upper];
         if (!p) return item;
-        const nextEpsEst = p.epsEstimate ?? item.epsEstimate;
-        const nextEpsAct = p.epsActual ?? item.epsActual;
-        const nextRevEst = p.revenueEstimate ?? item.revenueEstimate;
-        const nextRevAct = p.revenueActual ?? item.revenueActual;
-        return {
-          ...item,
-          epsEstimate: nextEpsEst,
-          epsActual: nextEpsAct,
-          revenueEstimate: nextRevEst,
-          revenueActual: nextRevAct,
-          epsEst: nextEpsEst !== null && nextEpsEst !== undefined ? nextEpsEst : item.epsEst,
-          epsAct: nextEpsAct !== null && nextEpsAct !== undefined ? nextEpsAct : item.epsAct,
-          revEst: nextRevEst !== null && nextRevEst !== undefined ? nextRevEst : item.revEst,
-          revAct: nextRevAct !== null && nextRevAct !== undefined ? nextRevAct : item.revAct,
-        };
+        return mergeSafely(item, p);
       })
     );
 
@@ -779,21 +816,7 @@ export default function App() {
         const upper = (w.ticker || '').toUpperCase();
         const p = patchedMap[upper];
         if (!p) return w;
-        const nextEpsEst = p.epsEstimate ?? w.epsEstimate;
-        const nextEpsAct = p.epsActual ?? w.epsActual;
-        const nextRevEst = p.revenueEstimate ?? w.revenueEstimate;
-        const nextRevAct = p.revenueActual ?? w.revenueActual;
-        return {
-          ...w,
-          epsEstimate: nextEpsEst,
-          epsActual: nextEpsAct,
-          revenueEstimate: nextRevEst,
-          revenueActual: nextRevAct,
-          epsEst: nextEpsEst !== null && nextEpsEst !== undefined ? nextEpsEst : w.epsEst,
-          epsAct: nextEpsAct !== null && nextEpsAct !== undefined ? nextEpsAct : w.epsAct,
-          revEst: nextRevEst !== null && nextRevEst !== undefined ? nextRevEst : w.revEst,
-          revAct: nextRevAct !== null && nextRevAct !== undefined ? nextRevAct : w.revAct,
-        };
+        return mergeSafely(w, p);
       })
     );
   }, []);
@@ -803,9 +826,8 @@ export default function App() {
     const fallbackList = INITIAL_EARNINGS.map((item) => {
       const ticker = (item.ticker || '').toUpperCase();
       const patch = cachedPatch[ticker];
-      return patch
-        ? { ...item, ...patch, symbol: ticker, hour: item.timing }
-        : { ...item, symbol: ticker, hour: item.timing };
+      const baseWithPatch = patch ? mergeSafely(item, patch) : item;
+      return { ...baseWithPatch, symbol: ticker, hour: baseWithPatch.timing };
     });
 
     if (!PROXY_URL) {
@@ -853,27 +875,8 @@ export default function App() {
         const key = `${row.ticker}_${row.date}`;
         const prev = mergedByKey.get(key) || {};
         const cached = cachedPatch[row.ticker] || {};
-        mergedByKey.set(key, {
-          ...prev,
-          ...cached,
-          ...row,
-          epsEstimate:
-            parseNumericMetric(row.epsEstimate) ??
-            parseNumericMetric(cached.epsEstimate) ??
-            parseNumericMetric(prev.epsEstimate ?? prev.epsEst),
-          epsActual:
-            parseNumericMetric(row.epsActual) ??
-            parseNumericMetric(cached.epsActual) ??
-            parseNumericMetric(prev.epsActual ?? prev.epsAct),
-          revenueEstimate:
-            parseNumericMetric(row.revenueEstimate) ??
-            parseNumericMetric(cached.revenueEstimate) ??
-            parseNumericMetric(prev.revenueEstimate ?? prev.revEst),
-          revenueActual:
-            parseNumericMetric(row.revenueActual) ??
-            parseNumericMetric(cached.revenueActual) ??
-            parseNumericMetric(prev.revenueActual ?? prev.revAct),
-        });
+        const withCached = mergeSafely(prev, cached);
+        mergedByKey.set(key, mergeSafely(withCached, row));
       });
 
       return Array.from(mergedByKey.values());
@@ -903,20 +906,9 @@ export default function App() {
           const key = `${upper}_${patch.date}`;
           const existing = mergedMap.get(key);
           if (existing) {
-            mergedMap.set(key, {
-              ...existing,
-              ...patch,
-              epsEstimate: patch.epsEstimate ?? existing.epsEstimate,
-              epsActual: patch.epsActual ?? existing.epsActual,
-              revenueEstimate: patch.revenueEstimate ?? existing.revenueEstimate,
-              revenueActual: patch.revenueActual ?? existing.revenueActual,
-              epsEst: patch.epsEst && patch.epsEst !== '-' ? patch.epsEst : existing.epsEst,
-              epsAct: patch.epsAct && patch.epsAct !== '-' ? patch.epsAct : existing.epsAct,
-              revEst: patch.revEst && patch.revEst !== '-' ? patch.revEst : existing.revEst,
-              revAct: patch.revAct && patch.revAct !== '-' ? patch.revAct : existing.revAct,
-            });
+            mergedMap.set(key, mergeSafely(existing, patch));
           } else {
-            mergedMap.set(key, patch);
+            mergedMap.set(key, mergeSafely({}, patch));
           }
         });
 
@@ -975,14 +967,14 @@ export default function App() {
     const cachedPatch = readCachedPatchMap();
 
     Object.entries(cachedPatch).forEach(([upper, patch]) => {
-      map.set(upper, { ...patch, ticker: upper });
+      map.set(upper, mergeSafely({}, { ...patch, ticker: upper }));
     });
 
     watchlist.forEach((wItem) => {
       const upper = (wItem.ticker || '').toUpperCase();
       if (!upper) return;
       const prev = map.get(upper) || {};
-      map.set(upper, { ...prev, ...wItem, ticker: upper });
+      map.set(upper, mergeSafely(prev, { ...wItem, ticker: upper }));
     });
 
     earnings.forEach((item) => {
@@ -991,7 +983,7 @@ export default function App() {
       const key = `${upper}_${item.date}`;
       if (!initialSet.has(key)) {
         const prev = map.get(upper) || {};
-        map.set(upper, { ...prev, ...item, ticker: upper });
+        map.set(upper, mergeSafely(prev, { ...item, ticker: upper }));
       }
     });
 
@@ -1027,8 +1019,7 @@ export default function App() {
     preservedRecordsMap.forEach((rec, upper) => {
       const prev = combinedMasterMap.get(upper) || {};
       combinedMasterMap.set(upper, {
-        ...prev,
-        ...rec,
+        ...mergeSafely(prev, rec),
         id: rec.id || `preserved-${upper}`,
         ticker: upper,
       });
@@ -1203,10 +1194,6 @@ export default function App() {
           epsActual: normalized.epsActual,
           revenueEstimate: normalized.revenueEstimate,
           revenueActual: normalized.revenueActual,
-          epsEst: normalized.epsEst,
-          epsAct: normalized.epsAct,
-          revEst: normalized.revEst,
-          revAct: normalized.revAct,
         },
       });
 
@@ -1262,9 +1249,8 @@ export default function App() {
         es: 'Spanish (Español)',
       };
       const targetLang = langNames[lang] || 'Korean (한국어)';
-      const quarterBucket = getQuarterBucket(liveItem.date);
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Quarter: ${quarterBucket}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
+      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
       const prompt =
         liveItem.status === 'reported'
