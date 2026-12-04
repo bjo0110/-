@@ -39,6 +39,21 @@ jobs:
             return "AMC";
           }
 
+          function cleanMetric(raw) {
+            if (raw === null || raw === undefined) return "-";
+            const s = String(raw).trim();
+            if (!s || s === "-" || s.toUpperCase() === "N/A") return "-";
+            return s;
+          }
+
+          function pickRevenue(row, candidates) {
+            for (const key of candidates) {
+              const val = cleanMetric(row?.[key]);
+              if (val !== "-") return val;
+            }
+            return "-";
+          }
+
           function loadSp500Map() {
             const map = new Map();
             try {
@@ -86,6 +101,21 @@ jobs:
 
                   const spInfo = sp500Map.get(ticker) || {};
                   const isPast = dateStr < todayStr;
+                  const revEst = pickRevenue(r, [
+                    "salesForecast",
+                    "estimatedSales",
+                    "revenueForecast",
+                    "revenueEstimate",
+                  ]);
+                  const revAct = isPast
+                    ? pickRevenue(r, [
+                        "lastYearSales",
+                        "actualSales",
+                        "revenueActual",
+                        "revenue",
+                      ])
+                    : "-";
+
                   collected.push({
                     id: `auto-${ticker}-${dateStr}-${idx}`,
                     ticker,
@@ -94,11 +124,11 @@ jobs:
                     date: dateStr,
                     timing: parseTiming(r.time),
                     status: isPast ? "reported" : "upcoming",
-                    epsEst: String(r.epsForecast || "-").trim() || "-",
-                    epsAct: isPast ? (String(r.lastYearEPS || r.eps || "-").trim() || "-") : "-",
-                    revEst: "-",
-                    revAct: "-",
-                    surprise: String(r.surprise || "-").trim() || "-",
+                    epsEst: cleanMetric(r.epsForecast),
+                    epsAct: isPast ? cleanMetric(r.lastYearEPS ?? r.eps) : "-",
+                    revEst,
+                    revAct,
+                    surprise: cleanMetric(r.surprise),
                   });
                 });
               } catch (_) {
