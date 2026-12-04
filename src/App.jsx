@@ -523,6 +523,7 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
+// 이미 EPS 실제/매출 실제 수치가 모두 확보된 확정 종목은 단건 조회 대상에서 제외
 function getPendingSymbolsFromRows(rows = [], todayStr = '') {
   const seen = new Set();
   const pending = [];
@@ -534,6 +535,17 @@ function getPendingSymbolsFromRows(rows = [], todayStr = '') {
     const normalized = row?.detailedStatus ? row : normalizeFeedItem(row, todayStr);
     const revActNum = parseNumericMetric(normalized.revenueActual ?? normalized.revAct);
     const epsActNum = parseNumericMetric(normalized.epsActual ?? normalized.epsAct);
+
+    const hasBothActuals =
+      revActNum !== null &&
+      Number.isFinite(revActNum) &&
+      epsActNum !== null &&
+      Number.isFinite(epsActNum);
+
+    if (normalized.detailedStatus === 'REPORTED' && hasBothActuals) {
+      continue;
+    }
+
     const statusText = `${normalized.status || ''} ${normalized.detailedStatus || ''} ${
       normalized.revAct || ''
     } ${normalized.epsAct || ''}`.toLowerCase();
@@ -542,7 +554,7 @@ function getPendingSymbolsFromRows(rows = [], todayStr = '') {
       normalized.detailedStatus === 'ANNOUNCED_PENDING' ||
       statusText.includes('pending') ||
       statusText.includes('집계') ||
-      (normalized.status === 'reported' && (revActNum === null || epsActNum === null));
+      (normalized.status === 'reported' && !hasBothActuals);
 
     if (isPendingItem) {
       seen.add(sym);
@@ -1196,8 +1208,8 @@ export default function App() {
         PRIORITY_PENDING_PATCH_LIMIT
       );
 
+      // 세션 캘린더 캐시만 비워 최신 일정을 다시 받고, 확정 수치 캐시는 보존해 429 시 수치 소실 방지
       try {
-        localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
         sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
       } catch {
         // ignore
@@ -1208,8 +1220,14 @@ export default function App() {
       quotaCooldownUntil = 0;
       earningsUpstreamCooldownUntil = 0;
 
+      const cachedPatch = readCachedPatchMap();
+      const restoredInitial = INITIAL_EARNINGS.map((item) => {
+        const upper = (item.ticker || '').toUpperCase();
+        return cachedPatch[upper] ? mergeSafely(item, cachedPatch[upper]) : item;
+      });
+
       setTodayStr(nextToday);
-      setEarnings(INITIAL_EARNINGS);
+      setEarnings(restoredInitial);
       setStatusFilter('all');
       setSectorFilter('all');
       setSearchQuery('');
