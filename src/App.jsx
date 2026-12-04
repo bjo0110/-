@@ -29,6 +29,7 @@ const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
 const ACTION_DEBOUNCE_MS = 800;
+const DEEP_REFRESH_COOLDOWN_MS = 15000;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const MAX_REVENUE_PATCH_PER_RUN = 3;
@@ -39,6 +40,14 @@ const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '')
 
 let quotaCooldownUntil = 0;
 let earningsUpstreamCooldownUntil = 0;
+
+function normalizePrompt(raw) {
+  return String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 const UI_TEXT = {
   ko: {
@@ -623,7 +632,7 @@ async function generateSummaryViaProxy(prompt, forceRefresh = false) {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        prompt,
+        prompt: normalizePrompt(prompt),
         forceRefresh,
         preferredModels: ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'],
       }),
@@ -823,6 +832,7 @@ export default function App() {
   const lastLookupAtRef = useRef(0);
   const summaryLockRef = useRef(false);
   const lastSummaryAtRef = useRef(0);
+  const lastDeepRefreshAtRef = useRef(new Map());
   const attemptedRevenueRef = useRef(new Map());
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
@@ -974,7 +984,6 @@ export default function App() {
       const toDate = shiftDateStr(todayStr, 60);
       const patched = {};
 
-      // 동시 폭주 방지를 위해 순차 처리 + 간격 유지
       for (const target of targets) {
         if (Date.now() < earningsUpstreamCooldownUntil) break;
 
@@ -1392,6 +1401,19 @@ export default function App() {
     setSummaryError('');
 
     const cacheKey = buildSummaryCacheKey(liveItem, lang);
+
+    if (forceRefresh) {
+      const lastDeepAt = lastDeepRefreshAtRef.current.get(cacheKey) || 0;
+      const elapsedDeep = now - lastDeepAt;
+      if (elapsedDeep < DEEP_REFRESH_COOLDOWN_MS) {
+        const remainSec = Math.ceil((DEEP_REFRESH_COOLDOWN_MS - elapsedDeep) / 1000);
+        setSummaryError(
+          `다시 심층 분석은 ${remainSec}초 후에 다시 시도할 수 있습니다. (중복 호출 방지 쿨다운)`
+        );
+        return;
+      }
+    }
+
     if (!forceRefresh) {
       const cachedText = readCachedSummary(cacheKey);
       if (cachedText) {
@@ -1403,6 +1425,9 @@ export default function App() {
 
     summaryLockRef.current = true;
     lastSummaryAtRef.current = now;
+    if (forceRefresh) {
+      lastDeepRefreshAtRef.current.set(cacheKey, now);
+    }
     setSummaryText('');
 
     if (!PROXY_URL) {
@@ -1424,7 +1449,7 @@ export default function App() {
 
       const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
-      const prompt =
+      const rawPrompt =
         liveItem.status === 'reported'
           ? `You are an equity research analyst. Summarize the earnings release and call takeaways for:
 ${metricsContext}
@@ -1443,7 +1468,8 @@ Write concisely in ${targetLang} with 5 bullet sections:
 4. [가이던스 상향/하향 시나리오]
 5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점]`;
 
-      const result = await generateSummaryViaProxy(prompt, forceRefresh);
+      const normalizedPrompt = normalizePrompt(rawPrompt);
+      const result = await generateSummaryViaProxy(normalizedPrompt, forceRefresh);
       writeCachedSummary(cacheKey, result);
       setSummaryText(result);
     } catch (err) {
@@ -1758,6 +1784,7 @@ Write concisely in ${targetLang} with 5 bullet sections:
                     // ignore
                   }
                   attemptedRevenueRef.current.clear();
+                  lastDeepRefreshAtRef.current.clear();
                   quotaCooldownUntil = 0;
                   earningsUpstreamCooldownUntil = 0;
                   setTodayStr(getTodayDateStr());
