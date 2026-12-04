@@ -29,7 +29,7 @@ const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
 const ACTION_DEBOUNCE_MS = 800;
-const DEEP_REFRESH_COOLDOWN_MS = 60000;
+const DEEP_REFRESH_COOLDOWN_MS = 30000;
 const RESET_COOLDOWN_MS = 30000;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
@@ -64,6 +64,7 @@ const UI_TEXT = {
     watchlistTab: (count) => `관심목록 (${count}/${MAX_WATCHLIST})`,
     allSectors: '전체 섹터',
     refreshAll: '일정 초기화',
+    resetting: '초기화 중...',
     epsEst: 'EPS 예상',
     epsAct: 'EPS 실제',
     revEst: '매출 예상',
@@ -109,6 +110,7 @@ const UI_TEXT = {
     watchlistTab: (count) => `Watchlist (${count}/${MAX_WATCHLIST})`,
     allSectors: 'All Sectors',
     refreshAll: 'Reset Schedule',
+    resetting: 'Resetting...',
     epsEst: 'EPS Est.',
     epsAct: 'EPS Act.',
     revEst: 'Rev. Est.',
@@ -154,6 +156,7 @@ const UI_TEXT = {
     watchlistTab: (count) => `ウォッチリスト (${count}/${MAX_WATCHLIST})`,
     allSectors: '全セクター',
     refreshAll: '日程リセット',
+    resetting: 'リセット中...',
     epsEst: 'EPS 予想',
     epsAct: 'EPS 実績',
     revEst: '売上 予想',
@@ -199,6 +202,7 @@ const UI_TEXT = {
     watchlistTab: (count) => `自选股 (${count}/${MAX_WATCHLIST})`,
     allSectors: '全部行业',
     refreshAll: '重置日程',
+    resetting: '重置中...',
     epsEst: 'EPS 预期',
     epsAct: 'EPS 实际',
     revEst: '营收 预期',
@@ -244,6 +248,7 @@ const UI_TEXT = {
     watchlistTab: (count) => `Seguimiento (${count}/${MAX_WATCHLIST})`,
     allSectors: 'Todos los sectores',
     refreshAll: 'Restablecer agenda',
+    resetting: 'Restableciendo...',
     epsEst: 'BPA Est.',
     epsAct: 'BPA Real',
     revEst: 'Ing. Est.',
@@ -842,6 +847,8 @@ export default function App() {
   const [sectorFilter, setSectorFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetCooldownRemainSec, setResetCooldownRemainSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [watchlist, setWatchlist] = useState(() => {
@@ -866,9 +873,19 @@ export default function App() {
   const lastSummaryAtRef = useRef(0);
   const lastDeepRefreshAtRef = useRef(new Map());
   const lastResetAtRef = useRef(0);
+  const resetRunningRef = useRef(false);
   const attemptedRevenueRef = useRef(new Map());
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
+
+  useEffect(() => {
+    if (resetCooldownRemainSec <= 0) return;
+    const timer = setInterval(() => {
+      const remain = Math.max(0, Math.ceil((lastResetAtRef.current + RESET_COOLDOWN_MS - Date.now()) / 1000));
+      setResetCooldownRemainSec(remain);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resetCooldownRemainSec]);
 
   const sp500MetaMap = useMemo(() => {
     const map = new Map();
@@ -1151,79 +1168,103 @@ export default function App() {
   });
 
   const handleResetScheduleWithPendingFocus = useCallback(async () => {
+    if (resetRunningRef.current) return;
+
     const now = Date.now();
     const elapsedReset = now - lastResetAtRef.current;
     if (elapsedReset < RESET_COOLDOWN_MS) {
       const remainSec = Math.ceil((RESET_COOLDOWN_MS - elapsedReset) / 1000);
+      setResetCooldownRemainSec(remainSec);
       setErrorMsg(
         `일정 초기화는 ${remainSec}초 후에 다시 시도할 수 있습니다. (요청 한도 보호 쿨다운)`
       );
       return;
     }
-    lastResetAtRef.current = now;
 
-    const nextToday = getTodayDateStr();
-    const pendingTargets = getPendingSymbolsFromRows(earnings, nextToday).slice(
-      0,
-      PRIORITY_PENDING_PATCH_LIMIT
-    );
+    resetRunningRef.current = true;
+    setIsResetting(true);
+    lastResetAtRef.current = now;
+    setResetCooldownRemainSec(Math.ceil(RESET_COOLDOWN_MS / 1000));
 
     try {
-      localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
-      sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
-    } catch {
-      // ignore
-    }
-
-    attemptedRevenueRef.current.clear();
-    lastDeepRefreshAtRef.current.clear();
-    quotaCooldownUntil = 0;
-    earningsUpstreamCooldownUntil = 0;
-
-    setTodayStr(nextToday);
-    setEarnings(INITIAL_EARNINGS);
-    setStatusFilter('all');
-    setSectorFilter('all');
-    setSearchQuery('');
-    setErrorMsg('');
-    refreshNow();
-
-    if (!PROXY_URL || pendingTargets.length === 0) return;
-
-    const patchedMap = {};
-    const updatedItems = [];
-
-    for (let i = 0; i < pendingTargets.length; i += 1) {
-      if (Date.now() < earningsUpstreamCooldownUntil) break;
-      if (i > 0) {
-        await new Promise((r) => setTimeout(r, 1200));
-      }
-      if (Date.now() < earningsUpstreamCooldownUntil) break;
-
-      const sym = pendingTargets[i];
-      attemptedRevenueRef.current.set(sym, Date.now());
+      const nextToday = getTodayDateStr();
+      const pendingTargets = getPendingSymbolsFromRows(earnings, nextToday).slice(
+        0,
+        PRIORITY_PENDING_PATCH_LIMIT
+      );
 
       try {
-        const fetched = await fetchSingleSymbolViaProxy(sym, nextToday);
-        if (fetched) {
-          updatedItems.push(fetched);
-          patchedMap[sym] = {
-            epsEstimate: fetched.epsEstimate,
-            epsActual: fetched.epsActual,
-            revenueEstimate: fetched.revenueEstimate,
-            revenueActual: fetched.revenueActual,
-          };
-        }
+        localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
+        sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
       } catch {
-        // ignore individual pending lookup error
+        // ignore
       }
-    }
 
-    if (Object.keys(patchedMap).length > 0) {
-      applyPatchedMetrics(patchedMap);
-    }
-    if (updatedItems.length > 0) {
-      setEarnings((prev) => [...updatedItems, ...prev]);
+      attemptedRevenueRef.current.clear();
+      lastDeepRefreshAtRef.current.clear();
+      quotaCooldownUntil = 0;
+      earningsUpstreamCooldownUntil = 0;
+
+      setTodayStr(nextToday);
+      setEarnings(INITIAL_EARNINGS);
+      setStatusFilter('all');
+      setSectorFilter('all');
+      setSearchQuery('');
+      setErrorMsg('');
+      refreshNow();
+
+      if (!PROXY_URL || pendingTargets.length === 0) return;
+
+      const patchedMap = {};
+      const updatedItems = [];
+
+      for (let i = 0; i < pendingTargets.length; i += 1) {
+        if (Date.now() < earningsUpstreamCooldownUntil) break;
+        if (i > 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        if (Date.now() < earningsUpstreamCooldownUntil) break;
+
+        const sym = pendingTargets[i];
+        attemptedRevenueRef.current.set(sym, Date.now());
+
+        try {
+          const fetched = await fetchSingleSymbolViaProxy(sym, nextToday);
+          if (fetched) {
+            updatedItems.push(fetched);
+            patchedMap[sym] = {
+              epsEstimate: fetched.epsEstimate,
+              epsActual: fetched.epsActual,
+              revenueEstimate: fetched.revenueEstimate,
+              revenueActual: fetched.revenueActual,
+            };
+          }
+        } catch {
+          // ignore individual pending lookup error
+        }
+      }
+
+      if (Object.keys(patchedMap).length > 0) {
+        applyPatchedMetrics(patchedMap);
+      }
+      if (updatedItems.length > 0) {
+        setEarnings((prev) => {
+          const map = new Map();
+          prev.forEach((item) => {
+            const key = `${(item.ticker || '').toUpperCase()}_${item.date || ''}`;
+            map.set(key, item);
+          });
+          updatedItems.forEach((item) => {
+            const key = `${(item.ticker || '').toUpperCase()}_${item.date || ''}`;
+            const existing = map.get(key);
+            map.set(key, existing ? mergeSafely(existing, item) : item);
+          });
+          return Array.from(map.values());
+        });
+      }
+    } finally {
+      setIsResetting(false);
+      resetRunningRef.current = false;
     }
   }, [earnings, refreshNow, fetchSingleSymbolViaProxy, applyPatchedMetrics]);
 
@@ -1948,11 +1989,18 @@ Write concisely in ${targetLang} with 5 bullet sections:
 
               <button
                 type="button"
+                disabled={isResetting || resetCooldownRemainSec > 0}
                 onClick={handleResetScheduleWithPendingFocus}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>{t.refreshAll}</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${isResetting ? 'animate-spin' : ''}`} />
+                <span>
+                  {isResetting
+                    ? t.resetting
+                    : resetCooldownRemainSec > 0
+                    ? `${t.refreshAll} (${resetCooldownRemainSec}s)`
+                    : t.refreshAll}
+                </span>
               </button>
             </div>
           </div>
