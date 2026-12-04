@@ -24,7 +24,7 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
 const CALENDAR_SESSION_CACHE_KEY = 'sp500_earnings_calendar_session_v1';
-const CALENDAR_SESSION_TTL_MS = 30 * 60 * 1000;
+const CALENDAR_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
@@ -34,6 +34,7 @@ const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const MAX_REVENUE_PATCH_PER_RUN = 3;
 const REVENUE_ATTEMPT_COOLDOWN_MS = 60 * 60 * 1000;
+const PRIORITY_PENDING_PATCH_LIMIT = 2;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '');
@@ -516,6 +517,36 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
+function getPendingSymbolsFromRows(rows = [], todayStr = '') {
+  const seen = new Set();
+  const pending = [];
+
+  for (const row of rows || []) {
+    const sym = String(row?.ticker || row?.symbol || '').trim().toUpperCase();
+    if (!sym || seen.has(sym)) continue;
+
+    const normalized = row?.detailedStatus ? row : normalizeFeedItem(row, todayStr);
+    const revActNum = parseNumericMetric(normalized.revenueActual ?? normalized.revAct);
+    const epsActNum = parseNumericMetric(normalized.epsActual ?? normalized.epsAct);
+    const statusText = `${normalized.status || ''} ${normalized.detailedStatus || ''} ${
+      normalized.revAct || ''
+    } ${normalized.epsAct || ''}`.toLowerCase();
+
+    const isPendingItem =
+      normalized.detailedStatus === 'ANNOUNCED_PENDING' ||
+      statusText.includes('pending') ||
+      statusText.includes('집계') ||
+      (normalized.status === 'reported' && (revActNum === null || epsActNum === null));
+
+    if (isPendingItem) {
+      seen.add(sym);
+      pending.push(sym);
+    }
+  }
+
+  return pending;
+}
+
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
 
@@ -885,6 +916,68 @@ export default function App() {
     );
   }, []);
 
+  const fetchSingleSymbolViaProxy = useCallback(
+    async (sym, currentTodayStr) => {
+      if (!PROXY_URL || !sym) return null;
+      if (Date.now() < earningsUpstreamCooldownUntil) return null;
+
+      const upper = String(sym).toUpperCase();
+      const fromDate = shiftDateStr(currentTodayStr, -45);
+      const toDate = shiftDateStr(currentTodayStr, 60);
+      const params = new URLSearchParams({
+        from: fromDate,
+        to: toDate,
+        symbol: upper,
+      });
+
+      const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+      if (res.status === 429) {
+        const retrySec = Number(res.headers.get('Retry-After')) || 45;
+        earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+        return null;
+      }
+      if (!res.ok) return null;
+
+      const data = await res.json().catch(() => ({}));
+      if (data?.rateLimited) {
+        const retrySec = Number(data.retryAfterSec) || 45;
+        earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+        return null;
+      }
+
+      const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+      const matched =
+        rows.find((r) => String(r?.symbol || '').toUpperCase() === upper) || rows[0];
+      if (!matched) return null;
+
+      const meta = sp500MetaMap.get(upper) || {};
+      const base = baseFeedMap.get(upper) || {};
+      const parsedDate = matched.date || base.date || currentTodayStr;
+      const timing = String(matched.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
+
+      return normalizeFeedItem(
+        {
+          id: base.id || `px-${upper}-${parsedDate}`,
+          ticker: upper,
+          symbol: upper,
+          company: base.company || meta.company || upper,
+          sector: base.sector || meta.sector || 'Information Technology',
+          date: parsedDate,
+          timing,
+          hour: timing,
+          epsEstimate: matched.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
+          epsActual: matched.epsActual ?? base.epsActual ?? base.epsAct ?? null,
+          revenueEstimate:
+            matched.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
+          revenueActual:
+            matched.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
+        },
+        currentTodayStr
+      );
+    },
+    [sp500MetaMap, baseFeedMap]
+  );
+
   const fetchCalendarFn = useCallback(async () => {
     const cachedPatch = readCachedPatchMap();
     const fallbackList = INITIAL_EARNINGS.map((item) => {
@@ -1054,6 +1147,72 @@ export default function App() {
     fetchCalendarFn,
     fetchRevenuePatchFn,
   });
+
+  const handleResetScheduleWithPendingFocus = useCallback(async () => {
+    const nextToday = getTodayDateStr();
+    const pendingTargets = getPendingSymbolsFromRows(earnings, nextToday).slice(
+      0,
+      PRIORITY_PENDING_PATCH_LIMIT
+    );
+
+    try {
+      localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
+      sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+
+    attemptedRevenueRef.current.clear();
+    lastDeepRefreshAtRef.current.clear();
+    quotaCooldownUntil = 0;
+    earningsUpstreamCooldownUntil = 0;
+
+    setTodayStr(nextToday);
+    setEarnings(INITIAL_EARNINGS);
+    setStatusFilter('all');
+    setSectorFilter('all');
+    setSearchQuery('');
+    setErrorMsg('');
+    refreshNow();
+
+    if (!PROXY_URL || pendingTargets.length === 0) return;
+
+    const patchedMap = {};
+    const updatedItems = [];
+
+    for (let i = 0; i < pendingTargets.length; i += 1) {
+      if (Date.now() < earningsUpstreamCooldownUntil) break;
+      if (i > 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      if (Date.now() < earningsUpstreamCooldownUntil) break;
+
+      const sym = pendingTargets[i];
+      attemptedRevenueRef.current.set(sym, Date.now());
+
+      try {
+        const fetched = await fetchSingleSymbolViaProxy(sym, nextToday);
+        if (fetched) {
+          updatedItems.push(fetched);
+          patchedMap[sym] = {
+            epsEstimate: fetched.epsEstimate,
+            epsActual: fetched.epsActual,
+            revenueEstimate: fetched.revenueEstimate,
+            revenueActual: fetched.revenueActual,
+          };
+        }
+      } catch {
+        // ignore individual pending lookup error
+      }
+    }
+
+    if (Object.keys(patchedMap).length > 0) {
+      applyPatchedMetrics(patchedMap);
+    }
+    if (updatedItems.length > 0) {
+      setEarnings((prev) => [...updatedItems, ...prev]);
+    }
+  }, [earnings, refreshNow, fetchSingleSymbolViaProxy, applyPatchedMetrics]);
 
   useEffect(() => {
     if (syncedRecords && syncedRecords.length > 0) {
@@ -1776,25 +1935,7 @@ Write concisely in ${targetLang} with 5 bullet sections:
 
               <button
                 type="button"
-                onClick={() => {
-                  try {
-                    localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
-                    sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
-                  } catch {
-                    // ignore
-                  }
-                  attemptedRevenueRef.current.clear();
-                  lastDeepRefreshAtRef.current.clear();
-                  quotaCooldownUntil = 0;
-                  earningsUpstreamCooldownUntil = 0;
-                  setTodayStr(getTodayDateStr());
-                  setEarnings(INITIAL_EARNINGS);
-                  setStatusFilter('all');
-                  setSectorFilter('all');
-                  setSearchQuery('');
-                  setErrorMsg('');
-                  refreshNow();
-                }}
+                onClick={handleResetScheduleWithPendingFocus}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:text-sm"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
