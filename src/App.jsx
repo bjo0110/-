@@ -471,7 +471,7 @@ function curateEarningsList(items, todayStr) {
   items.forEach((item) => {
     const normalized = normalizeFeedItem(item, todayStr);
     const quarterKey = getQuarterBucket(normalized.date);
-    const key = `${normalized.ticker}_${quarterKey}_${normalized.status}`;
+    const key = `${normalized.ticker}_${quarterKey}`;
     const prev = dedupedMap.get(key);
 
     if (!prev) {
@@ -479,10 +479,17 @@ function curateEarningsList(items, todayStr) {
     } else {
       const prevHasActual = prev.epsActual !== null || prev.revenueActual !== null;
       const currHasActual = normalized.epsActual !== null || normalized.revenueActual !== null;
-      if (
+      const prevIsReported = prev.status === 'reported';
+      const currIsReported = normalized.status === 'reported';
+
+      const shouldReplace =
         (!prevHasActual && currHasActual) ||
-        (prevHasActual === currHasActual && String(normalized.date || '') >= String(prev.date || ''))
-      ) {
+        (prevHasActual === currHasActual && !prevIsReported && currIsReported) ||
+        (prevHasActual === currHasActual &&
+          prevIsReported === currIsReported &&
+          String(normalized.date || '') >= String(prev.date || ''));
+
+      if (shouldReplace) {
         dedupedMap.set(key, {
           ...prev,
           ...normalized,
