@@ -29,6 +29,7 @@ const MAX_SUMMARY_CACHE_ITEMS = 40;
 const ACTION_DEBOUNCE_MS = 600;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
+const MAX_REVENUE_PATCH_PER_RUN = 12;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '');
@@ -885,7 +886,78 @@ export default function App() {
     }
   }, [todayStr, sp500MetaMap, baseFeedMap]);
 
-  const fetchRevenuePatchFn = useCallback(async () => ({}), []);
+  const fetchRevenuePatchFn = useCallback(
+    async (records = []) => {
+      if (!PROXY_URL || !Array.isArray(records) || records.length === 0) {
+        return {};
+      }
+
+      const targets = records
+        .filter((rec) => {
+          const sym = String(rec?.ticker || '').toUpperCase();
+          if (!sym) return false;
+          const revEstNum = parseNumericMetric(rec.revenueEstimate ?? rec.revEst);
+          const revActNum = parseNumericMetric(rec.revenueActual ?? rec.revAct);
+          const isReported = rec.status === 'reported' || rec.status === 'REPORTED' || rec.detailedStatus === 'REPORTED';
+          return revEstNum === null || (isReported && revActNum === null);
+        })
+        .slice(0, MAX_REVENUE_PATCH_PER_RUN);
+
+      if (targets.length === 0) {
+        return {};
+      }
+
+      const fromDate = shiftDateStr(todayStr, -45);
+      const toDate = shiftDateStr(todayStr, 60);
+      const patched = {};
+
+      await Promise.all(
+        targets.map(async (target) => {
+          const sym = String(target.ticker || '').toUpperCase();
+          try {
+            const params = new URLSearchParams({
+              from: fromDate,
+              to: toDate,
+              symbol: sym,
+            });
+            const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+            if (!res.ok) return;
+            const data = await res.json().catch(() => ({}));
+            const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+            const matched =
+              rows.find((r) => String(r?.symbol || '').toUpperCase() === sym && r?.date === target.date) ||
+              rows.find((r) => String(r?.symbol || '').toUpperCase() === sym) ||
+              rows[0];
+
+            if (!matched) return;
+
+            const revEst = parseNumericMetric(matched.revenueEstimate);
+            const revAct = parseNumericMetric(matched.revenueActual);
+            const epsEst = parseNumericMetric(matched.epsEstimate);
+            const epsAct = parseNumericMetric(matched.epsActual);
+
+            if (revEst !== null || revAct !== null || epsEst !== null || epsAct !== null) {
+              patched[sym] = {
+                epsEstimate: epsEst,
+                epsActual: epsAct,
+                revenueEstimate: revEst,
+                revenueActual: revAct,
+              };
+            }
+          } catch {
+            // ignore individual ticker lookup errors
+          }
+        })
+      );
+
+      if (Object.keys(patched).length > 0) {
+        writeCachedPatchEntries(patched);
+      }
+
+      return patched;
+    },
+    [todayStr]
+  );
 
   const { records: syncedRecords, refreshNow } = useRealtimeEarnings({
     fetchCalendarFn,
