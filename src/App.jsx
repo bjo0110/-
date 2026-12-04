@@ -29,8 +29,8 @@ const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
 const ACTION_DEBOUNCE_MS = 800;
-const DEEP_REFRESH_COOLDOWN_MS = 30000;
-const RESET_COOLDOWN_MS = 30000;
+const DEEP_REFRESH_COOLDOWN_MS = 60000;
+const RESET_COOLDOWN_MS = 60000;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const MAX_REVENUE_PATCH_PER_RUN = 3;
@@ -881,7 +881,10 @@ export default function App() {
   useEffect(() => {
     if (resetCooldownRemainSec <= 0) return;
     const timer = setInterval(() => {
-      const remain = Math.max(0, Math.ceil((lastResetAtRef.current + RESET_COOLDOWN_MS - Date.now()) / 1000));
+      const remain = Math.max(
+        0,
+        Math.ceil((lastResetAtRef.current + RESET_COOLDOWN_MS - Date.now()) / 1000)
+      );
       setResetCooldownRemainSec(remain);
     }, 1000);
     return () => clearInterval(timer);
