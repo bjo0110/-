@@ -470,8 +470,29 @@ function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
   items.forEach((item) => {
     const normalized = normalizeFeedItem(item, todayStr);
-    const key = `${normalized.ticker}_${normalized.date}_${normalized.status}`;
-    dedupedMap.set(key, normalized);
+    const quarterKey = getQuarterBucket(normalized.date);
+    const key = `${normalized.ticker}_${quarterKey}_${normalized.status}`;
+    const prev = dedupedMap.get(key);
+
+    if (!prev) {
+      dedupedMap.set(key, normalized);
+    } else {
+      const prevHasActual = prev.epsActual !== null || prev.revenueActual !== null;
+      const currHasActual = normalized.epsActual !== null || normalized.revenueActual !== null;
+      if (
+        (!prevHasActual && currHasActual) ||
+        (prevHasActual === currHasActual && String(normalized.date || '') >= String(prev.date || ''))
+      ) {
+        dedupedMap.set(key, {
+          ...prev,
+          ...normalized,
+          epsEstimate: normalized.epsEstimate ?? prev.epsEstimate,
+          epsActual: normalized.epsActual ?? prev.epsActual,
+          revenueEstimate: normalized.revenueEstimate ?? prev.revenueEstimate,
+          revenueActual: normalized.revenueActual ?? prev.revenueActual,
+        });
+      }
+    }
   });
 
   const allUnique = Array.from(dedupedMap.values());
@@ -493,7 +514,6 @@ function curateEarningsList(items, todayStr) {
     .sort((a, b) => {
       const dateDiff = String(b.date || '').localeCompare(String(a.date || ''));
       if (dateDiff !== 0) return dateDiff;
-      // 같은 날 발표한 경우 장 마감 후(AMC)가 장 시작 전(BMO)보다 더 최근
       const timeWeightA = a.timing === 'AMC' ? 0 : 1;
       const timeWeightB = b.timing === 'AMC' ? 0 : 1;
       if (timeWeightA !== timeWeightB) return timeWeightA - timeWeightB;
