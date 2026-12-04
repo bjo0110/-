@@ -30,6 +30,7 @@ const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
 const ACTION_DEBOUNCE_MS = 800;
 const DEEP_REFRESH_COOLDOWN_MS = 60000;
+const RESET_COOLDOWN_MS = 30000;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
 const MAX_REVENUE_PATCH_PER_RUN = 3;
@@ -864,6 +865,7 @@ export default function App() {
   const summaryLockRef = useRef(false);
   const lastSummaryAtRef = useRef(0);
   const lastDeepRefreshAtRef = useRef(new Map());
+  const lastResetAtRef = useRef(0);
   const attemptedRevenueRef = useRef(new Map());
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
@@ -1149,6 +1151,17 @@ export default function App() {
   });
 
   const handleResetScheduleWithPendingFocus = useCallback(async () => {
+    const now = Date.now();
+    const elapsedReset = now - lastResetAtRef.current;
+    if (elapsedReset < RESET_COOLDOWN_MS) {
+      const remainSec = Math.ceil((RESET_COOLDOWN_MS - elapsedReset) / 1000);
+      setErrorMsg(
+        `일정 초기화는 ${remainSec}초 후에 다시 시도할 수 있습니다. (요청 한도 보호 쿨다운)`
+      );
+      return;
+    }
+    lastResetAtRef.current = now;
+
     const nextToday = getTodayDateStr();
     const pendingTargets = getPendingSymbolsFromRows(earnings, nextToday).slice(
       0,
