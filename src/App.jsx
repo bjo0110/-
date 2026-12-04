@@ -35,17 +35,6 @@ const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '')
 
 let quotaCooldownUntil = 0;
 
-const INITIAL_FEED_BY_TICKER = (() => {
-  const map = new Map();
-  (INITIAL_EARNINGS || []).forEach((item) => {
-    const upper = String(item?.ticker || '').toUpperCase();
-    if (upper && !map.has(upper)) {
-      map.set(upper, item);
-    }
-  });
-  return map;
-})();
-
 const UI_TEXT = {
   ko: {
     title: 'S&P 500 실시간 실적발표 허브',
@@ -364,14 +353,6 @@ function getTodayDateStr() {
   return `${year}-${month}-${day}`;
 }
 
-function getQuarterBucket(dateStr) {
-  const parts = String(dateStr || '').split('-');
-  const year = Number(parts[0]) || new Date().getFullYear();
-  const month = Number(parts[1]) || 1;
-  const quarter = Math.floor((month - 1) / 3) + 1;
-  return `${year}-Q${quarter}`;
-}
-
 function shiftDateStr(dateStr, deltaDays) {
   const [y, m, d] = String(dateStr).split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
@@ -396,71 +377,11 @@ function parseNumericMetric(val) {
   return numPart;
 }
 
-function hasValidDisplayText(val) {
-  if (val === null || val === undefined) return false;
-  const str = String(val).trim();
-  return str !== '' && str !== '-' && str.toUpperCase() !== 'N/A' && !str.includes('집계중') && !str.includes('Syncing');
-}
-
-function mergeTwoEarningsItems(baseItem, incomingItem) {
-  const upper = String(incomingItem?.ticker || baseItem?.ticker || '').toUpperCase();
-  const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
-
-  const nextEpsEst =
-    incomingItem?.epsEstimate ??
-    baseItem?.epsEstimate ??
-    parseNumericMetric(incomingItem?.epsEst) ??
-    parseNumericMetric(baseItem?.epsEst) ??
-    parseNumericMetric(seed.epsEstimate ?? seed.epsEst);
-
-  const nextEpsAct =
-    incomingItem?.epsActual ??
-    baseItem?.epsActual ??
-    parseNumericMetric(incomingItem?.epsAct) ??
-    parseNumericMetric(baseItem?.epsAct) ??
-    parseNumericMetric(seed.epsActual ?? seed.epsAct);
-
-  const nextRevEst =
-    incomingItem?.revenueEstimate ??
-    baseItem?.revenueEstimate ??
-    parseNumericMetric(incomingItem?.revEst) ??
-    parseNumericMetric(baseItem?.revEst) ??
-    parseNumericMetric(seed.revenueEstimate ?? seed.revEst);
-
-  const nextRevAct =
-    incomingItem?.revenueActual ??
-    baseItem?.revenueActual ??
-    parseNumericMetric(incomingItem?.revAct) ??
-    parseNumericMetric(baseItem?.revAct) ??
-    parseNumericMetric(seed.revenueActual ?? seed.revAct);
-
-  const pickText = (incTxt, baseTxt, seedTxt) => {
-    if (hasValidDisplayText(incTxt)) return incTxt;
-    if (hasValidDisplayText(baseTxt)) return baseTxt;
-    if (hasValidDisplayText(seedTxt)) return seedTxt;
-    return '-';
-  };
-
-  return {
-    ...seed,
-    ...baseItem,
-    ...incomingItem,
-    epsEstimate: nextEpsEst,
-    epsActual: nextEpsAct,
-    revenueEstimate: nextRevEst,
-    revenueActual: nextRevAct,
-    epsEst: pickText(incomingItem?.epsEst, baseItem?.epsEst, seed.epsEst),
-    epsAct: pickText(incomingItem?.epsAct, baseItem?.epsAct, seed.epsAct),
-    revEst: pickText(incomingItem?.revEst, baseItem?.revEst, seed.revEst),
-    revAct: pickText(incomingItem?.revAct, baseItem?.revAct, seed.revAct),
-  };
-}
-
 function formatEpsDisplay(numVal, rawFallback, isPending, pendingText) {
   if (numVal !== null && numVal !== undefined && Number.isFinite(numVal)) {
     return `$${Number(numVal).toFixed(2)}`;
   }
-  if (hasValidDisplayText(rawFallback)) return rawFallback;
+  if (rawFallback && rawFallback !== '-') return rawFallback;
   return isPending ? pendingText : '-';
 }
 
@@ -483,19 +404,15 @@ function getActualMetricColorClass(actualNum, estimateNum, isPending) {
 }
 
 function normalizeFeedItem(item, todayStr) {
-  const upper = String(item?.ticker || item?.symbol || '').toUpperCase();
-  const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
-  const enriched = mergeTwoEarningsItems(seed, item);
-
-  const epsEstNum = parseNumericMetric(enriched.epsEstimate ?? enriched.epsEst);
-  const epsActNum = parseNumericMetric(enriched.epsActual ?? enriched.epsAct);
-  const revEstNum = parseNumericMetric(enriched.revenueEstimate ?? enriched.revEst);
-  const revActNum = parseNumericMetric(enriched.revenueActual ?? enriched.revAct);
+  const epsEstNum = parseNumericMetric(item.epsEstimate ?? item.epsEst);
+  const epsActNum = parseNumericMetric(item.epsActual ?? item.epsAct);
+  const revEstNum = parseNumericMetric(item.revenueEstimate ?? item.revEst);
+  const revActNum = parseNumericMetric(item.revenueActual ?? item.revAct);
 
   const pipelineRecord = buildEarningsRecord({
-    ...enriched,
-    symbol: enriched.ticker,
-    hour: enriched.timing,
+    ...item,
+    symbol: item.ticker,
+    hour: item.timing,
     epsEstimate: epsEstNum,
     epsActual: epsActNum,
     revenueEstimate: revEstNum,
@@ -507,47 +424,36 @@ function normalizeFeedItem(item, todayStr) {
   const finalRevEst = pipelineRecord.revenueEstimate ?? revEstNum;
   const finalRevAct = pipelineRecord.revenueActual ?? revActNum;
 
-  const isFutureDate = Boolean(enriched.date && todayStr && enriched.date > todayStr);
-
-  const hasAnyActual =
-    finalEpsAct !== null ||
-    finalRevAct !== null ||
-    hasValidDisplayText(enriched.epsAct) ||
-    hasValidDisplayText(enriched.revAct);
+  const isFutureDate = Boolean(item.date && todayStr && item.date > todayStr);
 
   const isAnnouncedOrPast =
     !isFutureDate &&
     (pipelineRecord.status === 'REPORTED' ||
       pipelineRecord.status === 'ANNOUNCED_PENDING' ||
-      hasAnyActual ||
-      (enriched.date && enriched.date < todayStr));
+      (item.date && item.date < todayStr));
 
   const detailedStatus = isFutureDate
     ? 'UPCOMING'
-    : pipelineRecord.status === 'REPORTED' || hasAnyActual
+    : pipelineRecord.status === 'REPORTED'
     ? 'REPORTED'
     : isAnnouncedOrPast
     ? 'ANNOUNCED_PENDING'
     : 'UPCOMING';
 
   return {
-    ...enriched,
+    ...item,
     ...pipelineRecord,
     epsEstimate: finalEpsEst,
     epsActual: finalEpsAct,
     revenueEstimate: finalRevEst,
     revenueActual: finalRevAct,
-    epsEst: hasValidDisplayText(enriched.epsEst) ? enriched.epsEst : pipelineRecord.epsEst,
-    epsAct: hasValidDisplayText(enriched.epsAct) ? enriched.epsAct : pipelineRecord.epsAct,
-    revEst: hasValidDisplayText(enriched.revEst) ? enriched.revEst : pipelineRecord.revEst,
-    revAct: hasValidDisplayText(enriched.revAct) ? enriched.revAct : pipelineRecord.revAct,
     ticker: pipelineRecord.ticker,
     status: isAnnouncedOrPast ? 'reported' : 'upcoming',
     detailedStatus,
     needsFastSync:
       detailedStatus === 'ANNOUNCED_PENDING' ||
-      (isAnnouncedOrPast && finalRevAct === null && !hasValidDisplayText(enriched.revAct)) ||
-      (finalRevEst === null && !hasValidDisplayText(enriched.revEst)),
+      (isAnnouncedOrPast && finalRevAct === null) ||
+      finalRevEst === null,
   };
 }
 
@@ -556,38 +462,19 @@ function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
   items.forEach((item) => {
     const normalized = normalizeFeedItem(item, todayStr);
-    const quarterKey = getQuarterBucket(normalized.date);
-    const key = `${normalized.ticker}_${quarterKey}`;
+    const key = `${normalized.ticker}_${normalized.date}_${normalized.status}`;
     const prev = dedupedMap.get(key);
-
     if (!prev) {
       dedupedMap.set(key, normalized);
     } else {
-      const prevHasActual =
-        prev.epsActual !== null ||
-        prev.revenueActual !== null ||
-        hasValidDisplayText(prev.epsAct) ||
-        hasValidDisplayText(prev.revAct);
-      const currHasActual =
-        normalized.epsActual !== null ||
-        normalized.revenueActual !== null ||
-        hasValidDisplayText(normalized.epsAct) ||
-        hasValidDisplayText(normalized.revAct);
-      const prevIsReported = prev.status === 'reported';
-      const currIsReported = normalized.status === 'reported';
-
-      const currIsNewerOrBetter =
-        (!prevHasActual && currHasActual) ||
-        (prevHasActual === currHasActual && !prevIsReported && currIsReported) ||
-        (prevHasActual === currHasActual &&
-          prevIsReported === currIsReported &&
-          String(normalized.date || '') >= String(prev.date || ''));
-
-      const merged = currIsNewerOrBetter
-        ? mergeTwoEarningsItems(prev, normalized)
-        : mergeTwoEarningsItems(normalized, prev);
-
-      dedupedMap.set(key, normalizeFeedItem(merged, todayStr));
+      dedupedMap.set(key, {
+        ...prev,
+        ...normalized,
+        epsEstimate: normalized.epsEstimate ?? prev.epsEstimate,
+        epsActual: normalized.epsActual ?? prev.epsActual,
+        revenueEstimate: normalized.revenueEstimate ?? prev.revenueEstimate,
+        revenueActual: normalized.revenueActual ?? prev.revenueActual,
+      });
     }
   });
 
@@ -625,10 +512,12 @@ function curateEarningsList(items, todayStr) {
 }
 
 function buildSummaryCacheKey(item, lang) {
-  const ticker = String(item?.ticker || '').toUpperCase();
-  const quarter = getQuarterBucket(item?.date);
-  const status = item?.status || 'upcoming';
-  return [ticker, quarter, status, lang || 'ko'].join('|');
+  return [
+    String(item?.ticker || '').toUpperCase(),
+    item?.date || '',
+    item?.status || 'upcoming',
+    lang || 'ko',
+  ].join('|');
 }
 
 function readCachedSummary(cacheKey) {
@@ -733,21 +622,16 @@ function writeCachedPatchEntries(entriesObj) {
       }
       const upper = sym.toUpperCase();
       const prev = prevCache[upper] || {};
-      const nextEpsEst = epsEst ?? prev.epsEstimate ?? null;
-      const nextEpsAct = epsAct ?? prev.epsActual ?? null;
-      const nextRevEst = revEst ?? prev.revenueEstimate ?? null;
-      const nextRevAct = revAct ?? prev.revenueActual ?? null;
-
       prevCache[upper] = {
         ...prev,
-        epsEstimate: nextEpsEst,
-        epsActual: nextEpsAct,
-        revenueEstimate: nextRevEst,
-        revenueActual: nextRevAct,
-        epsEst: nextEpsEst !== null ? nextEpsEst : prev.epsEst ?? '-',
-        epsAct: nextEpsAct !== null ? nextEpsAct : prev.epsAct ?? '-',
-        revEst: nextRevEst !== null ? nextRevEst : prev.revEst ?? '-',
-        revAct: nextRevAct !== null ? nextRevAct : prev.revAct ?? '-',
+        epsEstimate: epsEst ?? prev.epsEstimate ?? null,
+        epsActual: epsAct ?? prev.epsActual ?? null,
+        revenueEstimate: revEst ?? prev.revenueEstimate ?? null,
+        revenueActual: revAct ?? prev.revenueActual ?? null,
+        epsEst: epsEst !== null ? epsEst : prev.epsEst ?? '-',
+        epsAct: epsAct !== null ? epsAct : prev.epsAct ?? '-',
+        revEst: revEst !== null ? revEst : prev.revEst ?? '-',
+        revAct: revAct !== null ? revAct : prev.revAct ?? '-',
       };
     });
     localStorage.setItem(PATCH_CACHE_STORAGE_KEY, JSON.stringify(prevCache));
@@ -788,14 +672,10 @@ async function fetchEarningsRangeViaProxy(fromDate, toDate, sp500MetaMap, baseFe
         date: row.date || base.date || fromDate,
         timing,
         hour: timing,
-        epsEstimate: parseNumericMetric(row.epsEstimate) ?? parseNumericMetric(base.epsEstimate ?? base.epsEst),
-        epsActual: parseNumericMetric(row.epsActual) ?? parseNumericMetric(base.epsActual ?? base.epsAct),
-        revenueEstimate: parseNumericMetric(row.revenueEstimate) ?? parseNumericMetric(base.revenueEstimate ?? base.revEst),
-        revenueActual: parseNumericMetric(row.revenueActual) ?? parseNumericMetric(base.revenueActual ?? base.revAct),
-        epsEst: base.epsEst,
-        epsAct: base.epsAct,
-        revEst: base.revEst,
-        revAct: base.revAct,
+        epsEstimate: row.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
+        epsActual: row.epsActual ?? base.epsActual ?? base.epsAct ?? null,
+        revenueEstimate: row.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
+        revenueActual: row.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
       };
     });
 }
@@ -810,7 +690,7 @@ export default function App() {
     const cached = readCachedPatchMap();
     return INITIAL_EARNINGS.map((item) => {
       const upper = (item.ticker || '').toUpperCase();
-      return cached[upper] ? mergeTwoEarningsItems(item, cached[upper]) : item;
+      return cached[upper] ? { ...item, ...cached[upper] } : item;
     });
   });
   const [statusFilter, setStatusFilter] = useState('all');
@@ -876,7 +756,17 @@ export default function App() {
         const upper = (item.ticker || '').toUpperCase();
         const p = patchedMap[upper];
         if (!p) return item;
-        return mergeTwoEarningsItems(item, p);
+        return {
+          ...item,
+          epsEstimate: p.epsEstimate ?? item.epsEstimate,
+          epsActual: p.epsActual ?? item.epsActual,
+          revenueEstimate: p.revenueEstimate ?? item.revenueEstimate,
+          revenueActual: p.revenueActual ?? item.revenueActual,
+          epsEst: p.epsEst ?? item.epsEst,
+          epsAct: p.epsAct ?? item.epsAct,
+          revEst: p.revEst ?? item.revEst,
+          revAct: p.revAct ?? item.revAct,
+        };
       })
     );
 
@@ -885,7 +775,17 @@ export default function App() {
         const upper = (w.ticker || '').toUpperCase();
         const p = patchedMap[upper];
         if (!p) return w;
-        return mergeTwoEarningsItems(w, p);
+        return {
+          ...w,
+          epsEstimate: p.epsEstimate ?? w.epsEstimate,
+          epsActual: p.epsActual ?? w.epsActual,
+          revenueEstimate: p.revenueEstimate ?? w.revenueEstimate,
+          revenueActual: p.revenueActual ?? w.revenueActual,
+          epsEst: p.epsEst ?? w.epsEst,
+          epsAct: p.epsAct ?? w.epsAct,
+          revEst: p.revEst ?? w.revEst,
+          revAct: p.revAct ?? w.revAct,
+        };
       })
     );
   }, []);
@@ -895,7 +795,7 @@ export default function App() {
     const fallbackList = INITIAL_EARNINGS.map((item) => {
       const ticker = (item.ticker || '').toUpperCase();
       const patch = cachedPatch[ticker];
-      const baseWithPatch = patch ? mergeTwoEarningsItems(item, patch) : item;
+      const baseWithPatch = patch ? { ...item, ...patch } : item;
       return { ...baseWithPatch, symbol: ticker, hour: baseWithPatch.timing };
     });
 
@@ -944,8 +844,17 @@ export default function App() {
         const key = `${row.ticker}_${row.date}`;
         const prev = mergedByKey.get(key) || {};
         const cached = cachedPatch[row.ticker] || {};
-        const withCached = mergeTwoEarningsItems(prev, cached);
-        mergedByKey.set(key, mergeTwoEarningsItems(withCached, row));
+        mergedByKey.set(key, {
+          ...prev,
+          ...cached,
+          ...row,
+          epsEstimate: row.epsEstimate ?? cached.epsEstimate ?? prev.epsEstimate ?? null,
+          epsActual: row.epsActual ?? cached.epsActual ?? prev.epsActual ?? null,
+          revenueEstimate:
+            row.revenueEstimate ?? cached.revenueEstimate ?? prev.revenueEstimate ?? null,
+          revenueActual:
+            row.revenueActual ?? cached.revenueActual ?? prev.revenueActual ?? null,
+        });
       });
 
       return Array.from(mergedByKey.values());
@@ -975,9 +884,16 @@ export default function App() {
           const key = `${upper}_${patch.date}`;
           const existing = mergedMap.get(key);
           if (existing) {
-            mergedMap.set(key, mergeTwoEarningsItems(existing, patch));
+            mergedMap.set(key, {
+              ...existing,
+              ...patch,
+              epsEstimate: patch.epsEstimate ?? existing.epsEstimate,
+              epsActual: patch.epsActual ?? existing.epsActual,
+              revenueEstimate: patch.revenueEstimate ?? existing.revenueEstimate,
+              revenueActual: patch.revenueActual ?? existing.revenueActual,
+            });
           } else {
-            mergedMap.set(key, mergeTwoEarningsItems({}, patch));
+            mergedMap.set(key, patch);
           }
         });
 
@@ -1036,14 +952,22 @@ export default function App() {
     const cachedPatch = readCachedPatchMap();
 
     Object.entries(cachedPatch).forEach(([upper, patch]) => {
-      map.set(upper, mergeTwoEarningsItems({}, { ...patch, ticker: upper }));
+      map.set(upper, { ...patch, ticker: upper });
     });
 
     watchlist.forEach((wItem) => {
       const upper = (wItem.ticker || '').toUpperCase();
       if (!upper) return;
       const prev = map.get(upper) || {};
-      map.set(upper, mergeTwoEarningsItems(prev, { ...wItem, ticker: upper }));
+      map.set(upper, {
+        ...prev,
+        ...wItem,
+        ticker: upper,
+        epsEstimate: wItem.epsEstimate ?? prev.epsEstimate,
+        epsActual: wItem.epsActual ?? prev.epsActual,
+        revenueEstimate: wItem.revenueEstimate ?? prev.revenueEstimate,
+        revenueActual: wItem.revenueActual ?? prev.revenueActual,
+      });
     });
 
     earnings.forEach((item) => {
@@ -1052,7 +976,15 @@ export default function App() {
       const key = `${upper}_${item.date}`;
       if (!initialSet.has(key)) {
         const prev = map.get(upper) || {};
-        map.set(upper, mergeTwoEarningsItems(prev, { ...item, ticker: upper }));
+        map.set(upper, {
+          ...prev,
+          ...item,
+          ticker: upper,
+          epsEstimate: item.epsEstimate ?? prev.epsEstimate,
+          epsActual: item.epsActual ?? prev.epsActual,
+          revenueEstimate: item.revenueEstimate ?? prev.revenueEstimate,
+          revenueActual: item.revenueActual ?? prev.revenueActual,
+        });
       }
     });
 
@@ -1071,27 +1003,31 @@ export default function App() {
       const monthOffset = (idx % 3) + 1;
       const dayNum = String((idx % 25) + 1).padStart(2, '0');
       const fallbackDate = monthOffset === 1 ? `2026-12-${dayNum}` : `2027-0${monthOffset}-${dayNum}`;
-      const seed = INITIAL_FEED_BY_TICKER.get(upper) || {};
       combinedMasterMap.set(upper, {
         id: `sp500-${upper}`,
         ticker: upper,
-        company: seed.company || company || upper,
-        sector: seed.sector || sector || 'Information Technology',
-        date: seed.date || fallbackDate,
-        timing: seed.timing || (idx % 2 === 0 ? 'AMC' : 'BMO'),
-        epsEst: seed.epsEst || '-',
-        epsAct: seed.epsAct || '-',
-        revEst: seed.revEst || '-',
-        revAct: seed.revAct || '-',
+        company: company || upper,
+        sector: sector || 'Information Technology',
+        date: fallbackDate,
+        timing: idx % 2 === 0 ? 'AMC' : 'BMO',
+        epsEst: '-',
+        epsAct: '-',
+        revEst: '-',
+        revAct: '-',
       });
     });
 
     preservedRecordsMap.forEach((rec, upper) => {
       const prev = combinedMasterMap.get(upper) || {};
       combinedMasterMap.set(upper, {
-        ...mergeTwoEarningsItems(prev, rec),
+        ...prev,
+        ...rec,
         id: rec.id || `preserved-${upper}`,
         ticker: upper,
+        epsEstimate: rec.epsEstimate ?? prev.epsEstimate,
+        epsActual: rec.epsActual ?? prev.epsActual,
+        revenueEstimate: rec.revenueEstimate ?? prev.revenueEstimate,
+        revenueActual: rec.revenueActual ?? prev.revenueActual,
       });
     });
 
@@ -1241,7 +1177,7 @@ export default function App() {
       const timing = String(picked.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
 
       const normalized = normalizeFeedItem(
-        mergeTwoEarningsItems(base, {
+        {
           id: `px-${sym}-${parsedDate}-${Date.now()}`,
           ticker: sym,
           company: base.company || meta.company || sym,
@@ -1254,7 +1190,7 @@ export default function App() {
             picked.revenueEstimate ?? base.revenueEstimate ?? base.revEst ?? null,
           revenueActual:
             picked.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
-        }),
+        },
         todayStr
       );
 
@@ -1264,10 +1200,6 @@ export default function App() {
           epsActual: normalized.epsActual,
           revenueEstimate: normalized.revenueEstimate,
           revenueActual: normalized.revenueActual,
-          epsEst: normalized.epsEst,
-          epsAct: normalized.epsAct,
-          revEst: normalized.revEst,
-          revAct: normalized.revAct,
         },
       });
 
@@ -1323,9 +1255,8 @@ export default function App() {
         es: 'Spanish (Español)',
       };
       const targetLang = langNames[lang] || 'Korean (한국어)';
-      const quarterBucket = getQuarterBucket(liveItem.date);
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Quarter: ${quarterBucket}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
+      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
       const prompt =
         liveItem.status === 'reported'
@@ -1377,11 +1308,11 @@ Write concisely in ${targetLang} with 5 bullet sections:
     );
     const revEstDisplay = formatMoneyCompact(
       liveItem.revenueEstimate,
-      hasValidDisplayText(liveItem.revEst) ? liveItem.revEst : '-'
+      liveItem.revEst && liveItem.revEst !== '-' ? liveItem.revEst : '-'
     );
     const revActDisplay = formatMoneyCompact(
       liveItem.revenueActual,
-      hasValidDisplayText(liveItem.revAct)
+      liveItem.revAct && liveItem.revAct !== '-'
         ? liveItem.revAct
         : isPending
         ? t.pendingMetric
