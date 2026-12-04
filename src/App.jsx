@@ -23,18 +23,22 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
+const CALENDAR_SESSION_CACHE_KEY = 'sp500_earnings_calendar_session_v1';
+const CALENDAR_SESSION_TTL_MS = 30 * 60 * 1000;
 const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
-const ACTION_DEBOUNCE_MS = 600;
+const ACTION_DEBOUNCE_MS = 800;
 const LIMIT_PER_STATUS = 30;
 const MAX_WATCHLIST = 50;
-const MAX_REVENUE_PATCH_PER_RUN = 12;
+const MAX_REVENUE_PATCH_PER_RUN = 3;
+const REVENUE_ATTEMPT_COOLDOWN_MS = 60 * 60 * 1000;
 const INITIAL_EARNINGS = AUTO_EARNINGS_FEED;
 const CONTACT_EMAIL = 'bjo0110@gmail.com';
 const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '');
 
 let quotaCooldownUntil = 0;
+let earningsUpstreamCooldownUntil = 0;
 
 const UI_TEXT = {
   ko: {
@@ -503,7 +507,6 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
-// 실제 데이터만 사용하여 예정(빠른 순 최대 30개), 발표완료(최근 발표한 순 최대 30개) 정렬
 function curateEarningsList(items, todayStr) {
   const dedupedMap = new Map();
 
@@ -631,7 +634,8 @@ async function generateSummaryViaProxy(prompt, forceRefresh = false) {
 
     if (!res.ok) {
       if (res.status === 429) {
-        quotaCooldownUntil = Date.now() + 60000;
+        const retrySec = Number(res.headers.get('Retry-After')) || 60;
+        quotaCooldownUntil = Date.now() + retrySec * 1000;
       }
       throw new Error(data?.error || `요약 프록시 오류 (HTTP ${res.status})`);
     }
@@ -692,19 +696,62 @@ function writeCachedPatchEntries(entriesObj) {
   }
 }
 
+function readSessionCalendarCache(cacheKey) {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(CALENDAR_SESSION_CACHE_KEY) || '{}');
+    if (raw?.key === cacheKey && Array.isArray(raw?.rows)) {
+      if (Date.now() - Number(raw.savedAt || 0) < CALENDAR_SESSION_TTL_MS) {
+        return raw.rows;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writeSessionCalendarCache(cacheKey, rows) {
+  try {
+    sessionStorage.setItem(
+      CALENDAR_SESSION_CACHE_KEY,
+      JSON.stringify({ key: cacheKey, rows, savedAt: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
 async function fetchEarningsRangeViaProxy(fromDate, toDate, sp500MetaMap, baseFeedMap) {
   if (!PROXY_URL) return [];
+  if (Date.now() < earningsUpstreamCooldownUntil) return [];
+
+  const sessionKey = `${fromDate}_${toDate}`;
+  const sessionHit = readSessionCalendarCache(sessionKey);
+  if (sessionHit) {
+    return sessionHit;
+  }
 
   const params = new URLSearchParams({ from: fromDate, to: toDate });
   const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+  if (res.status === 429) {
+    const retrySec = Number(res.headers.get('Retry-After')) || 45;
+    earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+    return [];
+  }
   if (!res.ok) {
     throw new Error(`프록시 캘린더 조회 실패 (HTTP ${res.status})`);
   }
 
   const data = await res.json().catch(() => ({}));
+  if (data?.rateLimited) {
+    const retrySec = Number(data.retryAfterSec) || 45;
+    earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+    return [];
+  }
+
   const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
 
-  return rows
+  const mapped = rows
     .filter((row) => {
       const sym = String(row?.symbol || '').toUpperCase();
       return sym && (sp500MetaMap.has(sym) || baseFeedMap.has(sym));
@@ -730,6 +777,11 @@ async function fetchEarningsRangeViaProxy(fromDate, toDate, sp500MetaMap, baseFe
         revenueActual: row.revenueActual ?? base.revenueActual ?? base.revAct ?? null,
       };
     });
+
+  if (mapped.length > 0) {
+    writeSessionCalendarCache(sessionKey, mapped);
+  }
+  return mapped;
 }
 
 export default function App() {
@@ -771,6 +823,7 @@ export default function App() {
   const lastLookupAtRef = useRef(0);
   const summaryLockRef = useRef(false);
   const lastSummaryAtRef = useRef(0);
+  const attemptedRevenueRef = useRef(new Map());
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
 
@@ -891,14 +944,24 @@ export default function App() {
       if (!PROXY_URL || !Array.isArray(records) || records.length === 0) {
         return {};
       }
+      if (Date.now() < earningsUpstreamCooldownUntil) {
+        return {};
+      }
 
+      const now = Date.now();
       const targets = records
         .filter((rec) => {
           const sym = String(rec?.ticker || '').toUpperCase();
           if (!sym) return false;
+          const lastTried = attemptedRevenueRef.current.get(sym) || 0;
+          if (now - lastTried < REVENUE_ATTEMPT_COOLDOWN_MS) return false;
+
           const revEstNum = parseNumericMetric(rec.revenueEstimate ?? rec.revEst);
           const revActNum = parseNumericMetric(rec.revenueActual ?? rec.revAct);
-          const isReported = rec.status === 'reported' || rec.status === 'REPORTED' || rec.detailedStatus === 'REPORTED';
+          const isReported =
+            rec.status === 'reported' ||
+            rec.status === 'REPORTED' ||
+            rec.detailedStatus === 'REPORTED';
           return revEstNum === null || (isReported && revActNum === null);
         })
         .slice(0, MAX_REVENUE_PATCH_PER_RUN);
@@ -911,26 +974,43 @@ export default function App() {
       const toDate = shiftDateStr(todayStr, 60);
       const patched = {};
 
-      await Promise.all(
-        targets.map(async (target) => {
-          const sym = String(target.ticker || '').toUpperCase();
-          try {
-            const params = new URLSearchParams({
-              from: fromDate,
-              to: toDate,
-              symbol: sym,
-            });
-            const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
-            if (!res.ok) return;
-            const data = await res.json().catch(() => ({}));
-            const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
-            const matched =
-              rows.find((r) => String(r?.symbol || '').toUpperCase() === sym && r?.date === target.date) ||
-              rows.find((r) => String(r?.symbol || '').toUpperCase() === sym) ||
-              rows[0];
+      // 동시 폭주 방지를 위해 순차 처리 + 간격 유지
+      for (const target of targets) {
+        if (Date.now() < earningsUpstreamCooldownUntil) break;
 
-            if (!matched) return;
+        const sym = String(target.ticker || '').toUpperCase();
+        attemptedRevenueRef.current.set(sym, Date.now());
 
+        try {
+          const params = new URLSearchParams({
+            from: fromDate,
+            to: toDate,
+            symbol: sym,
+          });
+          const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+          if (res.status === 429) {
+            const retrySec = Number(res.headers.get('Retry-After')) || 45;
+            earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+            break;
+          }
+          if (!res.ok) continue;
+
+          const data = await res.json().catch(() => ({}));
+          if (data?.rateLimited) {
+            const retrySec = Number(data.retryAfterSec) || 45;
+            earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+            break;
+          }
+
+          const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
+          const matched =
+            rows.find(
+              (r) => String(r?.symbol || '').toUpperCase() === sym && r?.date === target.date
+            ) ||
+            rows.find((r) => String(r?.symbol || '').toUpperCase() === sym) ||
+            rows[0];
+
+          if (matched) {
             const revEst = parseNumericMetric(matched.revenueEstimate);
             const revAct = parseNumericMetric(matched.revenueActual);
             const epsEst = parseNumericMetric(matched.epsEstimate);
@@ -944,11 +1024,13 @@ export default function App() {
                 revenueActual: revAct,
               };
             }
-          } catch {
-            // ignore individual ticker lookup errors
           }
-        })
-      );
+        } catch {
+          // ignore individual lookup error
+        }
+
+        await new Promise((r) => setTimeout(r, 450));
+      }
 
       if (Object.keys(patched).length > 0) {
         writeCachedPatchEntries(patched);
@@ -1201,6 +1283,13 @@ export default function App() {
     if (lookupLockRef.current || now - lastLookupAtRef.current < ACTION_DEBOUNCE_MS) {
       return;
     }
+
+    if (now < earningsUpstreamCooldownUntil) {
+      const waitSec = Math.ceil((earningsUpstreamCooldownUntil - now) / 1000);
+      setErrorMsg(`실시간 조회 요청 한도(429) 회복 대기 중입니다. 약 ${waitSec}초 후 다시 시도해 주세요.`);
+      return;
+    }
+
     lookupLockRef.current = true;
     lastLookupAtRef.current = now;
 
@@ -1223,11 +1312,22 @@ export default function App() {
       });
 
       const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
+      if (res.status === 429) {
+        const retrySec = Number(res.headers.get('Retry-After')) || 45;
+        earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+        throw new Error(`실시간 조회 한도(429)에 도달했습니다. 약 ${retrySec}초 후 다시 시도해 주세요.`);
+      }
       if (!res.ok) {
         throw new Error(`실시간 조회 실패 (HTTP ${res.status})`);
       }
 
       const data = await res.json().catch(() => ({}));
+      if (data?.rateLimited) {
+        const retrySec = Number(data.retryAfterSec) || 45;
+        earningsUpstreamCooldownUntil = Date.now() + retrySec * 1000;
+        throw new Error(`실시간 조회 한도(429) 회복 대기 중입니다. 약 ${retrySec}초 후 다시 시도해 주세요.`);
+      }
+
       const rows = Array.isArray(data?.earningsCalendar) ? data.earningsCalendar : [];
       const picked =
         rows.find((r) => String(r.symbol || '').toUpperCase() === upperQuery) || rows[0];
@@ -1653,10 +1753,13 @@ Write concisely in ${targetLang} with 5 bullet sections:
                 onClick={() => {
                   try {
                     localStorage.removeItem(PATCH_CACHE_STORAGE_KEY);
+                    sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
                   } catch {
                     // ignore
                   }
+                  attemptedRevenueRef.current.clear();
                   quotaCooldownUntil = 0;
+                  earningsUpstreamCooldownUntil = 0;
                   setTodayStr(getTodayDateStr());
                   setEarnings(INITIAL_EARNINGS);
                   setStatusFilter('all');
