@@ -1,4 +1,4 @@
-// Auto-updated earnings schedule feed (2026-12-06)
+// Auto-updated earnings schedule feed (2026-12-07)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-SNPS-2026-12-08-1","ticker":"SNPS","company":"Synopsys","sector":"Information Technology","date":"2026-12-08","timing":"AMC","status":"upcoming","epsEst":"$3.09","epsAct":"-","revEst":"$2.56B","revAct":"-","surprise":"-"},
   {"id":"auto-AZO-2026-12-08-2","ticker":"AZO","company":"AutoZone","sector":"Consumer Discretionary","date":"2026-12-08","timing":"BMO","status":"upcoming","epsEst":"$36.06","epsAct":"-","revEst":"$4.95B","revAct":"-","surprise":"-"},
@@ -21,8 +21,9 @@ export const AUTO_EARNINGS_FEED = [
   {"id":"auto-PAYX-2026-12-18-0","ticker":"PAYX","company":"Paychex","sector":"Industrials","date":"2026-12-18","timing":"AMC","status":"upcoming","epsEst":"$1.29","epsAct":"-","revEst":"$1.62B","revAct":"-","surprise":"-"},
   {"id":"auto-CCL-2026-12-18-1","ticker":"CCL","company":"Carnival Corporation","sector":"Consumer Discretionary","date":"2026-12-18","timing":"AMC","status":"upcoming","epsEst":"$0.22","epsAct":"-","revEst":"$6.48B","revAct":"-","surprise":"-"},
   {"id":"auto-DRI-2026-12-18-2","ticker":"DRI","company":"Darden Restaurants","sector":"Consumer Discretionary","date":"2026-12-18","timing":"BMO","status":"upcoming","epsEst":"$2.28","epsAct":"-","revEst":"$3.27B","revAct":"-","surprise":"-"},
+  {"id":"auto-STZ-2027-01-06-0","ticker":"STZ","company":"Constellation Brands","sector":"Consumer Staples","date":"2027-01-06","timing":"AMC","status":"upcoming","epsEst":"$2.74","epsAct":"-","revEst":"$2.18B","revAct":"-","surprise":"-"},
   {"id":"auto-VEEV-2026-12-03-3","ticker":"VEEV","company":"Veeva Systems","sector":"Health Care","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$1.68","epsAct":"$1.79","revEst":"$944.1M","revAct":"$953.4M","surprise":"6.55"},
-  {"id":"auto-KR-2026-12-03-4","ticker":"KR","company":"Kroger","sector":"Consumer Staples","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$1.16","epsAct":"$1.23","revEst":"$35.27B","revAct":"$34.62B","surprise":"6.03"},
+  {"id":"auto-KR-2026-12-03-4","ticker":"KR","company":"Kroger","sector":"Consumer Staples","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$1.16","epsAct":"$1.23","revEst":"$35.26B","revAct":"$34.62B","surprise":"6.03"},
   {"id":"auto-DG-2026-12-03-5","ticker":"DG","company":"Dollar General","sector":"Consumer Staples","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$1.41","epsAct":"$1.49","revEst":"$11.33B","revAct":"$11.13B","surprise":"5.67"},
   {"id":"auto-ULTA-2026-12-03-6","ticker":"ULTA","company":"Ulta Beauty","sector":"Consumer Discretionary","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$5.71","epsAct":"$5.90","revEst":"$4.11B","revAct":"$3.08B","surprise":"3.33"},
   {"id":"auto-BF.B-2026-12-03-10","ticker":"BF.B","company":"Brown–Forman","sector":"Consumer Staples","date":"2026-12-03","timing":"AMC","status":"reported","epsEst":"$0.46","epsAct":"$0.48","revEst":"-","revAct":"$1.01B","surprise":"4.35"},
