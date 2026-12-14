@@ -1,4 +1,4 @@
-// Auto-updated earnings schedule feed (2026-12-13)
+// Auto-updated earnings schedule feed (2026-12-14)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-ORCL-2026-12-14-0","ticker":"ORCL","company":"Oracle Corporation","sector":"Information Technology","date":"2026-12-14","timing":"AMC","status":"upcoming","epsEst":"$1.56","epsAct":"-","revEst":"$21.32B","revAct":"-","surprise":"-"},
   {"id":"auto-NDSN-2026-12-15-3","ticker":"NDSN","company":"Nordson Corporation","sector":"Industrials","date":"2026-12-15","timing":"AMC","status":"upcoming","epsEst":"$3.46","epsAct":"-","revEst":"$828.9M","revAct":"-","surprise":"-"},
