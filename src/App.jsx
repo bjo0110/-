@@ -956,7 +956,7 @@ export default function App() {
       if (Date.now() < earningsUpstreamCooldownUntil) return null;
 
       const upper = String(sym).toUpperCase();
-      const fromDate = shiftDateStr(currentTodayStr, -45);
+      const fromDate = shiftDateStr(currentTodayStr, -30);
       const toDate = shiftDateStr(currentTodayStr, 60);
       const params = new URLSearchParams({
         from: fromDate,
@@ -1026,7 +1026,7 @@ export default function App() {
     }
 
     try {
-      const fromDate = shiftDateStr(todayStr, -45);
+      const fromDate = shiftDateStr(todayStr, -30);
       const toDate = shiftDateStr(todayStr, 60);
       const rows = await fetchEarningsRangeViaProxy(
         fromDate,
@@ -1107,7 +1107,7 @@ export default function App() {
         return {};
       }
 
-      const fromDate = shiftDateStr(todayStr, -45);
+      const fromDate = shiftDateStr(todayStr, -30);
       const toDate = shiftDateStr(todayStr, 60);
       const patched = {};
 
@@ -1546,7 +1546,7 @@ export default function App() {
     const upperQuery = rawQuery.toUpperCase();
     setIsSearching(true);
     try {
-      const fromDate = shiftDateStr(todayStr, -45);
+      const fromDate = shiftDateStr(todayStr, -30);
       const toDate = shiftDateStr(todayStr, 60);
       const params = new URLSearchParams({
         from: fromDate,
