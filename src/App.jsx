@@ -29,6 +29,7 @@ const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
 const RESET_COOLDOWN_STORAGE_KEY = 'sp500_earnings_reset_until_v1';
+const DEEP_REFRESH_COOLDOWN_STORAGE_KEY = 'sp500_earnings_deep_refresh_until_v1';
 const ACTION_DEBOUNCE_MS = 800;
 const DEEP_REFRESH_COOLDOWN_MS = 60000;
 const RESET_COOLDOWN_MS = 60000;
@@ -66,6 +67,43 @@ function writeResetCooldownUntil(untilMs) {
     }
   } catch {
     // ignore storage errors
+  }
+}
+
+function readDeepRefreshCooldownMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DEEP_REFRESH_COOLDOWN_STORAGE_KEY) || '{}');
+    if (!raw || typeof raw !== 'object') return {};
+    const now = Date.now();
+    const cleaned = {};
+    Object.entries(raw).forEach(([k, v]) => {
+      const until = Number(v || 0);
+      if (Number.isFinite(until) && until > now) {
+        cleaned[k] = until;
+      }
+    });
+    return cleaned;
+  } catch {
+    return {};
+  }
+}
+
+function writeDeepRefreshCooldownUntil(cacheKey, untilMs) {
+  if (!cacheKey) return;
+  try {
+    const map = readDeepRefreshCooldownMap();
+    if (untilMs > Date.now()) {
+      map[cacheKey] = untilMs;
+    } else {
+      delete map[cacheKey];
+    }
+    const entries = Object.entries(map).slice(-MAX_SUMMARY_CACHE_ITEMS);
+    localStorage.setItem(
+      DEEP_REFRESH_COOLDOWN_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {
+    // ignore storage quota errors
   }
 }
 
@@ -1683,10 +1721,14 @@ export default function App() {
     const cacheKey = buildSummaryCacheKey(liveItem, lang);
 
     if (forceRefresh) {
-      const lastDeepAt = lastDeepRefreshAtRef.current.get(cacheKey) || 0;
-      const elapsedDeep = now - lastDeepAt;
-      if (elapsedDeep < DEEP_REFRESH_COOLDOWN_MS) {
-        const remainSec = Math.ceil((DEEP_REFRESH_COOLDOWN_MS - elapsedDeep) / 1000);
+      const persistedMap = readDeepRefreshCooldownMap();
+      const persistedUntil = Number(persistedMap[cacheKey] || 0);
+      const memLastAt = lastDeepRefreshAtRef.current.get(cacheKey) || 0;
+      const memUntil = memLastAt ? memLastAt + DEEP_REFRESH_COOLDOWN_MS : 0;
+      const effectiveUntil = Math.max(persistedUntil, memUntil);
+
+      if (now < effectiveUntil) {
+        const remainSec = Math.ceil((effectiveUntil - now) / 1000);
         setSummaryError(
           `다시 심층 분석은 ${remainSec}초 후에 다시 시도할 수 있습니다. (중복 호출 방지 쿨다운)`
         );
@@ -1706,7 +1748,9 @@ export default function App() {
     summaryLockRef.current = true;
     lastSummaryAtRef.current = now;
     if (forceRefresh) {
+      const nextUntil = now + DEEP_REFRESH_COOLDOWN_MS;
       lastDeepRefreshAtRef.current.set(cacheKey, now);
+      writeDeepRefreshCooldownUntil(cacheKey, nextUntil);
     }
     setSummaryText('');
 
