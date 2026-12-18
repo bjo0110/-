@@ -28,6 +28,7 @@ const CALENDAR_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
+const RESET_COOLDOWN_STORAGE_KEY = 'sp500_earnings_reset_until_v1';
 const ACTION_DEBOUNCE_MS = 800;
 const DEEP_REFRESH_COOLDOWN_MS = 60000;
 const RESET_COOLDOWN_MS = 60000;
@@ -42,6 +43,31 @@ const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').replace(/\/+$/, '')
 
 let quotaCooldownUntil = 0;
 let earningsUpstreamCooldownUntil = 0;
+
+function readResetCooldownUntil() {
+  try {
+    const raw = localStorage.getItem(RESET_COOLDOWN_STORAGE_KEY);
+    const until = Number(raw || 0);
+    if (!Number.isFinite(until) || until <= Date.now()) {
+      return 0;
+    }
+    return until;
+  } catch {
+    return 0;
+  }
+}
+
+function writeResetCooldownUntil(untilMs) {
+  try {
+    if (untilMs > Date.now()) {
+      localStorage.setItem(RESET_COOLDOWN_STORAGE_KEY, String(untilMs));
+    } else {
+      localStorage.removeItem(RESET_COOLDOWN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function normalizePrompt(raw) {
   return String(raw || '')
@@ -860,7 +886,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
-  const [resetCooldownRemainSec, setResetCooldownRemainSec] = useState(0);
+  const [resetCooldownRemainSec, setResetCooldownRemainSec] = useState(() => {
+    const until = readResetCooldownUntil();
+    return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+  });
   const [errorMsg, setErrorMsg] = useState('');
 
   const [watchlist, setWatchlist] = useState(() => {
@@ -884,23 +913,32 @@ export default function App() {
   const summaryLockRef = useRef(false);
   const lastSummaryAtRef = useRef(0);
   const lastDeepRefreshAtRef = useRef(new Map());
-  const lastResetAtRef = useRef(0);
+  const lastResetAtRef = useRef((() => {
+    const until = readResetCooldownUntil();
+    return until > Date.now() ? until - RESET_COOLDOWN_MS : 0;
+  })());
   const resetRunningRef = useRef(false);
   const attemptedRevenueRef = useRef(new Map());
 
   const t = UI_TEXT[lang] || UI_TEXT.ko;
 
   useEffect(() => {
-    if (resetCooldownRemainSec <= 0) return;
-    const timer = setInterval(() => {
-      const remain = Math.max(
-        0,
-        Math.ceil((lastResetAtRef.current + RESET_COOLDOWN_MS - Date.now()) / 1000)
-      );
-      setResetCooldownRemainSec(remain);
-    }, 1000);
+    const syncRemaining = () => {
+      const until = readResetCooldownUntil();
+      const now = Date.now();
+      if (until > now) {
+        lastResetAtRef.current = until - RESET_COOLDOWN_MS;
+        setResetCooldownRemainSec(Math.ceil((until - now) / 1000));
+      } else {
+        writeResetCooldownUntil(0);
+        setResetCooldownRemainSec(0);
+      }
+    };
+
+    syncRemaining();
+    const timer = setInterval(syncRemaining, 1000);
     return () => clearInterval(timer);
-  }, [resetCooldownRemainSec]);
+  }, []);
 
   const sp500MetaMap = useMemo(() => {
     const map = new Map();
@@ -1186,9 +1224,15 @@ export default function App() {
     if (resetRunningRef.current) return;
 
     const now = Date.now();
-    const elapsedReset = now - lastResetAtRef.current;
-    if (elapsedReset < RESET_COOLDOWN_MS) {
-      const remainSec = Math.ceil((RESET_COOLDOWN_MS - elapsedReset) / 1000);
+    const persistedUntil = readResetCooldownUntil();
+    const effectiveUntil = Math.max(
+      persistedUntil,
+      lastResetAtRef.current ? lastResetAtRef.current + RESET_COOLDOWN_MS : 0
+    );
+
+    if (now < effectiveUntil) {
+      const remainSec = Math.ceil((effectiveUntil - now) / 1000);
+      lastResetAtRef.current = effectiveUntil - RESET_COOLDOWN_MS;
       setResetCooldownRemainSec(remainSec);
       setErrorMsg(
         `일정 초기화는 ${remainSec}초 후에 다시 시도할 수 있습니다. (요청 한도 보호 쿨다운)`
@@ -1198,7 +1242,9 @@ export default function App() {
 
     resetRunningRef.current = true;
     setIsResetting(true);
+    const nextUntil = now + RESET_COOLDOWN_MS;
     lastResetAtRef.current = now;
+    writeResetCooldownUntil(nextUntil);
     setResetCooldownRemainSec(Math.ceil(RESET_COOLDOWN_MS / 1000));
 
     try {
