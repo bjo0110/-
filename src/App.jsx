@@ -119,7 +119,10 @@ const UI_TEXT = {
   ko: {
     title: 'S&P 500 실시간 실적발표 허브',
     subtitle: '실적 일정 조회 · GICS 섹터 필터 · 다국어 AI 어닝콜 심층 요약',
-    searchPlaceholder: 'S&P 500 전 종목 즉시 검색 (예: INTC, LLY, XOM, PLTR, AAPL)',
+    searchPlaceholder:
+      '미국 주식 실시간 검색 (S&P 500 외 종목도 조회 가능 · 예: JOBY, INTC, LLY, PLTR)',
+    searchHint:
+      '※ S&P 500 외 종목도 실시간 조회가 가능하며, 공지 기준 발표완료 30일·발표예정 60일 범위만 검색 및 캘린더에 표시됩니다.',
     searchBtn: '실시간 조회',
     searching: '조회 중...',
     all: '전체',
@@ -144,18 +147,18 @@ const UI_TEXT = {
     regenerate: '다시 심층 분석',
     close: '닫기',
     noResults: '조건에 맞는 실적 발표 일정이 없습니다.',
-    extraResultsTitle: 'S&P 500 전 종목 즉시 검색 결과 (기본 목록 외 · 자동동기화·기록보존)',
+    extraResultsTitle: 'S&P 500 외·추가 검색 결과 (자동동기화·기록보존)',
     emptyWatchlist: `관심목록이 비어 있습니다. 카드의 별 아이콘을 눌러 최대 ${MAX_WATCHLIST}개까지 추가해 보세요.`,
-    addTickerHint: '상단 검색창에 S&P 500 티커나 기업명을 입력하면 즉시 검색됩니다.',
+    addTickerHint: '상단 검색창에 미국 주식 티커나 기업명을 입력하면 즉시 검색됩니다.',
     statusUpcoming: '발표예정',
     statusPending: '발표완료 (집계중)',
     statusReported: '발표완료',
     pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
-    noticeTitle: '공지 · 실적 수치(EPS·매출) 반영 안내',
+    noticeTitle: '공지 · 실적 범위 및 수치 반영 안내',
     noticeBody:
-      '프록시 캐시 및 기기 저장 캐시를 통해 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 새로고침·재시작 및 단건 실시간 조회 시 최신 수치가 동기화됩니다.',
+      '발표완료 30일, 발표예정 60일 범위만 검색 및 캘린더에 표시됩니다. 프록시 캐시 및 기기 저장 캐시를 통해 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 새로고침·재시작 및 단건 실시간 조회 시 최신 수치가 동기화됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -165,7 +168,10 @@ const UI_TEXT = {
   en: {
     title: 'S&P 500 Earnings Hub',
     subtitle: 'Earnings Schedule · Sector Filter · Multilingual AI Call Summaries',
-    searchPlaceholder: 'Instant search across S&P 500 (e.g. INTC, LLY, XOM, PLTR, AAPL)',
+    searchPlaceholder:
+      'Live US stock lookup (non-S&P 500 tickers supported · e.g. JOBY, INTC, LLY, PLTR)',
+    searchHint:
+      '※ Non-S&P 500 tickers can also be looked up; only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar.',
     searchBtn: 'Live Lookup',
     searching: 'Looking up...',
     all: 'All',
@@ -190,18 +196,18 @@ const UI_TEXT = {
     regenerate: 'Re-analyze',
     close: 'Close',
     noResults: 'No earnings events match your current filters.',
-    extraResultsTitle: 'Instant S&P 500 Matches (Outside Core List · Auto-Synced)',
+    extraResultsTitle: 'Non-S&P 500 & Instant Matches (Auto-Synced)',
     emptyWatchlist: `Your watchlist is empty. Click the star button on any card to save up to ${MAX_WATCHLIST} stocks.`,
-    addTickerHint: 'Type any S&P 500 ticker or company name above for instant search.',
+    addTickerHint: 'Type any US stock ticker or company name above for instant search.',
     statusUpcoming: 'Upcoming',
     statusPending: 'Reported (Syncing)',
     statusReported: 'Reported',
     pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
-    noticeTitle: 'Notice · Earnings Metrics (EPS & Revenue) Sync',
+    noticeTitle: 'Notice · Coverage Window & Earnings Sync',
     noticeBody:
-      'Reported EPS and revenue estimates/actuals sync via proxy cache and local storage on refresh, restart, and live lookup.',
+      'Only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar. EPS and revenue sync via proxy and local cache on refresh, restart, and live lookup.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -211,7 +217,10 @@ const UI_TEXT = {
   ja: {
     title: 'S&P 500 決算スケジュールハブ',
     subtitle: '決算日程検索 · セクター絞り込み · 多言語AI決算コール詳細要約',
-    searchPlaceholder: 'S&P 500 全銘柄を即時検索 (例: INTC, LLY, XOM, PLTR, AAPL)',
+    searchPlaceholder:
+      '米国株リアルタイム検索（S&P 500以外の銘柄も可 · 例: JOBY, INTC, LLY, PLTR）',
+    searchHint:
+      '※ S&P 500以外の銘柄も検索可能で、発表済30日・発表予定60日の範囲のみ検索およびカレンダーに表示されます。',
     searchBtn: 'リアルタイム検索',
     searching: '検索中...',
     all: 'すべて',
@@ -236,18 +245,18 @@ const UI_TEXT = {
     regenerate: '再分析',
     close: '閉じる',
     noResults: '条件に一致する決算発表がありません。',
-    extraResultsTitle: 'S&P 500 即時検索結果（基本リスト以外・自動同期・履歴保持）',
+    extraResultsTitle: 'S&P 500外・即時検索結果（自動同期・履歴保持）',
     emptyWatchlist: `ウォッチリストが空です。カードの星マークから最大${MAX_WATCHLIST}件まで追加できます。`,
-    addTickerHint: '上の検索バーにS&P 500ティッカーまたは企業名を入力すると即座に表示されます。',
+    addTickerHint: '上の検索バーに米国株ティッカーまたは企業名を入力すると即座に表示されます。',
     statusUpcoming: '発表予定',
     statusPending: '発表済 (集計中)',
     statusReported: '発表済',
     pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
-    noticeTitle: 'お知らせ · 決算数値（EPS・売上）の反映について',
+    noticeTitle: 'お知らせ · 対象期間と決算数値の反映について',
     noticeBody:
-      'プロキシキャッシュと端末キャッシュを通じて発表済銘柄のEPS・売上（予想/実績）が更新され、再読み込み・再起動・個別検索でも同期されます。',
+      '発表済30日、発表予定60日の範囲のみ検索およびカレンダーに表示されます。プロキシキャッシュと端末キャッシュを通じてEPS・売上（予想/実績）が同期されます。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -257,7 +266,10 @@ const UI_TEXT = {
   zh: {
     title: '标普500财报日历中心',
     subtitle: '财报日程查询 · 行业筛选 · 多语言AI电话会议深度摘要',
-    searchPlaceholder: '即时搜索标普500全成分股（如 INTC, LLY, XOM, PLTR, AAPL）',
+    searchPlaceholder:
+      '美股实时查询（支持标普500以外股票 · 如 JOBY, INTC, LLY, PLTR）',
+    searchHint:
+      '※ 支持标普500以外股票查询；仅检索并在日历显示已发布30天及即将发布60天范围。',
     searchBtn: '实时查询',
     searching: '查询中...',
     all: '全部',
@@ -282,18 +294,18 @@ const UI_TEXT = {
     regenerate: '重新分析',
     close: '关闭',
     noResults: '没有符合当前筛选条件的财报日程。',
-    extraResultsTitle: '标普500全成分股即时匹配（核心列表之外·自动同步·保留记录）',
+    extraResultsTitle: '非标普500·即时匹配结果（自动同步·保留记录）',
     emptyWatchlist: `自选股为空。点击卡片上的星标最多可添加${MAX_WATCHLIST}只股票。`,
-    addTickerHint: '在上方搜索框输入标普500代码或公司名称即可立即搜索。',
+    addTickerHint: '在上方搜索框输入美股代码或公司名称即可立即搜索。',
     statusUpcoming: '即将发布',
     statusPending: '已发布 (统计中)',
     statusReported: '已发布',
     pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
-    noticeTitle: '公告 · 财报数据（EPS 与营收）同步说明',
+    noticeTitle: '公告 · 检索范围与财报数据说明',
     noticeBody:
-      '通过代理缓存与本地缓存更新已发布股票的 EPS 与营收预期/实际值，刷新、重启及单股查询时也会同步。',
+      '仅检索并在日历显示已发布30天及即将发布60天范围。通过代理缓存与本地缓存同步 EPS 与营收预期/实际值，刷新、重启及单股查询时会更新。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -303,7 +315,10 @@ const UI_TEXT = {
   es: {
     title: 'Centro de Resultados S&P 500',
     subtitle: 'Calendario de Ganancias · Filtros por Sector · Análisis IA Multilingüe',
-    searchPlaceholder: 'Búsqueda instantánea en S&P 500 (ej. INTC, LLY, XOM, PLTR, AAPL)',
+    searchPlaceholder:
+      'Consulta en vivo EE. UU. (incluye tickers fuera del S&P 500 · ej. JOBY, INTC, LLY, PLTR)',
+    searchHint:
+      '※ También se admiten tickers fuera del S&P 500; solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos.',
     searchBtn: 'Consulta en vivo',
     searching: 'Consultando...',
     all: 'Todos',
@@ -328,18 +343,18 @@ const UI_TEXT = {
     regenerate: 'Reanalizar',
     close: 'Cerrar',
     noResults: 'No hay eventos que coincidan con los filtros actuales.',
-    extraResultsTitle: 'Coincidencias instantáneas S&P 500 (fuera de lista principal · sincronizado)',
+    extraResultsTitle: 'Fuera del S&P 500 y Coincidencias (Sincronizado)',
     emptyWatchlist: `Tu lista de seguimiento está vacía. Toca la estrella en cualquier tarjeta para guardar hasta ${MAX_WATCHLIST}.`,
-    addTickerHint: 'Escribe cualquier ticker o empresa del S&P 500 arriba para buscar al instante.',
+    addTickerHint: 'Escribe cualquier ticker o empresa de EE. UU. arriba para buscar al instante.',
     statusUpcoming: 'Próximo',
     statusPending: 'Reportado (Sincronizando)',
     statusReported: 'Reportado',
     pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
-    noticeTitle: 'Aviso · Sincronización de BPA e ingresos',
+    noticeTitle: 'Aviso · Ventana de Consulta y Sincronización',
     noticeBody:
-      'Los valores estimados y reales de BPA e ingresos se sincronizan mediante caché del proxy y almacenamiento local al actualizar, reiniciar o consultar un valor.',
+      'Solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos. El BPA e ingresos se sincronizan mediante caché del proxy y local.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -587,7 +602,6 @@ function normalizeFeedItem(item, todayStr) {
   };
 }
 
-// 이미 EPS 실제/매출 실제 수치가 모두 확보된 확정 종목은 단건 조회 대상에서 제외
 function getPendingSymbolsFromRows(rows = [], todayStr = '') {
   const seen = new Set();
   const pending = [];
@@ -919,6 +933,7 @@ export default function App() {
       return cached[upper] ? mergeSafely(item, cached[upper]) : item;
     });
   });
+  const [customLookups, setCustomLookups] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [sectorFilter, setSectorFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -1016,6 +1031,15 @@ export default function App() {
       })
     );
 
+    setCustomLookups((prev) =>
+      prev.map((item) => {
+        const upper = (item.ticker || '').toUpperCase();
+        const p = patchedMap[upper];
+        if (!p) return item;
+        return mergeSafely(item, p);
+      })
+    );
+
     setWatchlist((prev) =>
       prev.map((w) => {
         const upper = (w.ticker || '').toUpperCase();
@@ -1064,14 +1088,18 @@ export default function App() {
       const base = baseFeedMap.get(upper) || {};
       const parsedDate = matched.date || base.date || currentTodayStr;
       const timing = String(matched.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
+      const isSp500 = sp500MetaMap.has(upper);
 
       return normalizeFeedItem(
         {
           id: base.id || `px-${upper}-${parsedDate}`,
           ticker: upper,
           symbol: upper,
-          company: base.company || meta.company || upper,
-          sector: base.sector || meta.sector || 'Information Technology',
+          company: base.company || meta.company || matched.name || upper,
+          sector:
+            base.sector ||
+            meta.sector ||
+            (isSp500 ? 'Information Technology' : 'Other US Stocks'),
           date: parsedDate,
           timing,
           hour: timing,
@@ -1292,7 +1320,6 @@ export default function App() {
         PRIORITY_PENDING_PATCH_LIMIT
       );
 
-      // 세션 캘린더 캐시만 비워 최신 일정을 다시 받고, 확정 수치 캐시는 보존해 429 시 수치 소실 방지
       try {
         sessionStorage.removeItem(CALENDAR_SESSION_CACHE_KEY);
       } catch {
@@ -1458,6 +1485,13 @@ export default function App() {
       map.set(upper, mergeSafely(prev, { ...wItem, ticker: upper }));
     });
 
+    customLookups.forEach((cItem) => {
+      const upper = (cItem.ticker || '').toUpperCase();
+      if (!upper) return;
+      const prev = map.get(upper) || {};
+      map.set(upper, mergeSafely(prev, { ...cItem, ticker: upper }));
+    });
+
     earnings.forEach((item) => {
       const upper = (item.ticker || '').toUpperCase();
       if (!upper) return;
@@ -1469,7 +1503,7 @@ export default function App() {
     });
 
     return map;
-  }, [earnings, watchlist]);
+  }, [earnings, watchlist, customLookups]);
 
   const extraMatchedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1565,10 +1599,10 @@ export default function App() {
   };
 
   const sectors = useMemo(() => {
-    const pool = [...curated.combined, ...extraMatchedItems, ...watchlist];
+    const pool = [...curated.combined, ...extraMatchedItems, ...customLookups, ...watchlist];
     const set = new Set(pool.map((item) => item.sector).filter(Boolean));
     return ['all', ...Array.from(set)];
-  }, [curated.combined, extraMatchedItems, watchlist]);
+  }, [curated.combined, extraMatchedItems, customLookups, watchlist]);
 
   const filteredItems = useMemo(() => {
     let baseList = curated.combined;
@@ -1594,12 +1628,37 @@ export default function App() {
 
   const filteredExtraItems = useMemo(() => {
     if (statusFilter === 'watchlist') return [];
-    return extraMatchedItems.filter((item) => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const matchedCustom = customLookups
+      .filter((item) => {
+        if (coreTickersSet.has(item.ticker.toUpperCase())) return false;
+        if (!q) return true;
+        return (
+          item.ticker.toLowerCase().includes(q) ||
+          (item.company || '').toLowerCase().includes(q) ||
+          (item.sector || '').toLowerCase().includes(q)
+        );
+      })
+      .map((item) => normalizeFeedItem(item, todayStr));
+
+    const combinedExtra = [...matchedCustom];
+    const seen = new Set(combinedExtra.map((item) => item.ticker.toUpperCase()));
+
+    extraMatchedItems.forEach((item) => {
+      const upper = item.ticker.toUpperCase();
+      if (!seen.has(upper)) {
+        seen.add(upper);
+        combinedExtra.push(item);
+      }
+    });
+
+    return combinedExtra.filter((item) => {
       const matchesSector = sectorFilter === 'all' || item.sector === sectorFilter;
       const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
       return matchesSector && matchesStatus;
     });
-  }, [extraMatchedItems, sectorFilter, statusFilter]);
+  }, [customLookups, extraMatchedItems, coreTickersSet, searchQuery, sectorFilter, statusFilter, todayStr]);
 
   const handleLiveLookup = async (e) => {
     e.preventDefault();
@@ -1660,7 +1719,9 @@ export default function App() {
         rows.find((r) => String(r.symbol || '').toUpperCase() === upperQuery) || rows[0];
 
       if (!picked) {
-        throw new Error(`${upperQuery} 종목의 실적 일정 데이터를 찾지 못했습니다.`);
+        throw new Error(
+          `${upperQuery} 종목의 실적 일정 데이터를 찾지 못했습니다. (발표완료 30일·발표예정 60일 범위 기준)`
+        );
       }
 
       const sym = String(picked.symbol || upperQuery).toUpperCase();
@@ -1668,13 +1729,17 @@ export default function App() {
       const base = baseFeedMap.get(sym) || {};
       const parsedDate = picked.date || base.date || todayStr;
       const timing = String(picked.hour || '').toLowerCase() === 'bmo' ? 'BMO' : 'AMC';
+      const isSp500 = sp500MetaMap.has(sym);
 
       const normalized = normalizeFeedItem(
         {
           id: `px-${sym}-${parsedDate}-${Date.now()}`,
           ticker: sym,
-          company: base.company || meta.company || sym,
-          sector: base.sector || meta.sector || 'Information Technology',
+          company: base.company || meta.company || picked.name || sym,
+          sector:
+            base.sector ||
+            meta.sector ||
+            (isSp500 ? 'Information Technology' : 'Other US Stocks'),
           date: parsedDate,
           timing,
           epsEstimate: picked.epsEstimate ?? base.epsEstimate ?? base.epsEst ?? null,
@@ -1695,6 +1760,13 @@ export default function App() {
           revenueActual: normalized.revenueActual,
         },
       });
+
+      if (!isSp500) {
+        setCustomLookups((prev) => [
+          normalized,
+          ...prev.filter((item) => item.ticker.toUpperCase() !== sym),
+        ].slice(0, 30));
+      }
 
       setEarnings((prev) => [normalized, ...prev]);
       if (statusFilter === 'watchlist') {
@@ -2083,35 +2155,38 @@ ${sectionsText}`;
         )}
 
         <section className="mb-6 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
-          <form onSubmit={handleLiveLookup} className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isSearching}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
-            >
-              {isSearching ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  <span>{t.searching}</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" />
-                  <span>{t.searchBtn}</span>
-                </>
-              )}
-            </button>
-          </form>
+          <div className="space-y-1.5">
+            <form onSubmit={handleLiveLookup} className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSearching}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+              >
+                {isSearching ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    <span>{t.searching}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    <span>{t.searchBtn}</span>
+                  </>
+                )}
+              </button>
+            </form>
+            <p className="text-[11px] text-slate-400">{t.searchHint}</p>
+          </div>
 
           <div className="flex flex-col justify-between gap-3 pt-1 md:flex-row md:items-center">
             <div className="flex flex-wrap gap-2">
