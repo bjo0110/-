@@ -1762,35 +1762,113 @@ export default function App() {
 
     setIsSummarizing(true);
     try {
-      const langNames = {
-        ko: 'Korean (한국어)',
-        en: 'English',
-        ja: 'Japanese (日本語)',
-        zh: 'Simplified Chinese (简体中文)',
-        es: 'Spanish (Español)',
+      const langConfigs = {
+        ko: {
+          name: 'Korean (한국어)',
+          reportedSections: [
+            '1. [실적 핵심 수치 및 컨센서스 대비 해석]',
+            '2. [핵심 사업부별 매출 동인 및 수요 흐름]',
+            '3. [경영진 어닝콜 핵심 전략 및 마진 포인트]',
+            '4. [차기 분기 가이던스 및 중장기 체크포인트]',
+            '5. [월가 애널리스트 Q&A 핵심 쟁점 및 리스크]',
+          ],
+          upcomingSections: [
+            '1. [컨센서스 기대치 및 실적 눈높이 분석]',
+            '2. [핵심 사업부별 관전 포인트]',
+            '3. [경영진 어닝콜 주요 주목 발언 예상]',
+            '4. [가이던스 상향/하향 시나리오]',
+            '5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점]',
+          ],
+        },
+        en: {
+          name: 'English',
+          reportedSections: [
+            '1. [Key Financial Results & Consensus Comparison]',
+            '2. [Core Segment Revenue Drivers & Demand Trends]',
+            '3. [Management Call Strategy & Margin Highlights]',
+            '4. [Next-Quarter Guidance & Medium-Term Checkpoints]',
+            '5. [Wall Street Analyst Q&A Key Issues & Risks]',
+          ],
+          upcomingSections: [
+            '1. [Consensus Expectations & Earnings Bar Analysis]',
+            '2. [Key Segment Watchpoints]',
+            '3. [Expected Management Call Focus Areas]',
+            '4. [Guidance Upside / Downside Scenarios]',
+            '5. [Key Risk Factors & Analyst Q&A Topics]',
+          ],
+        },
+        ja: {
+          name: 'Japanese (日本語)',
+          reportedSections: [
+            '1. [決算の主要数値とコンセンサス比較]',
+            '2. [主要事業別の売上要因と需要動向]',
+            '3. [経営陣の決算コール戦略と利益率のポイント]',
+            '4. [次四半期ガイダンスと中長期チェックポイント]',
+            '5. [アナリストQ&Aの主要論点とリスク]',
+          ],
+          upcomingSections: [
+            '1. [コンセンサス予想と市場期待値の分析]',
+            '2. [主要事業別の注目ポイント]',
+            '3. [経営陣の発言注目テーマ予想]',
+            '4. [ガイダンス上方・下方修正シナリオ]',
+            '5. [主要リスク要因とQ&Aの焦点]',
+          ],
+        },
+        zh: {
+          name: 'Simplified Chinese (简体中文)',
+          reportedSections: [
+            '1. [核心财务数据与市场预期对比]',
+            '2. [核心业务板块营收驱动与需求趋势]',
+            '3. [管理层电话会战略与利润率亮点]',
+            '4. [下季度业绩指引与中长期关注点]',
+            '5. [华尔街分析师问答焦点与风险]',
+          ],
+          upcomingSections: [
+            '1. [市场一致预期与业绩门槛分析]',
+            '2. [核心业务板块看点]',
+            '3. [管理层电话会重点关注方向]',
+            '4. [业绩指引上调/下调情景]',
+            '5. [主要风险因素与分析师问答焦点]',
+          ],
+        },
+        es: {
+          name: 'Spanish (Español)',
+          reportedSections: [
+            '1. [Resultados Clave y Comparación con el Consenso]',
+            '2. [Motores de Ingresos por Segmento y Demanda]',
+            '3. [Estrategia de la Directiva y Márgenes]',
+            '4. [Guía del Próximo Trimestre y Puntos Clave]',
+            '5. [Preguntas de Analistas y Riesgos Principales]',
+          ],
+          upcomingSections: [
+            '1. [Expectativas del Consenso y Nivel de Exigencia]',
+            '2. [Puntos Clave por Segmento de Negocio]',
+            '3. [Temas Esperados en la Llamada de la Directiva]',
+            '4. [Escenarios de Guía al Alza o a la Baja]',
+            '5. [Factores de Riesgo y Temas de Q&A]',
+          ],
+        },
       };
-      const targetLang = langNames[lang] || 'Korean (한국어)';
+
+      const activeLangCfg = langConfigs[lang] || langConfigs.ko;
+      const sectionsText = (
+        liveItem.status === 'reported'
+          ? activeLangCfg.reportedSections
+          : activeLangCfg.upcomingSections
+      ).join('\n');
 
       const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
 
       const rawPrompt =
         liveItem.status === 'reported'
-          ? `You are an equity research analyst. Summarize the earnings release and call takeaways for:
+          ? `You are an equity research analyst. Respond strictly in ${activeLangCfg.name} only (do not mix other languages). Summarize the earnings release and call takeaways for:
 ${metricsContext}
-Write concisely in ${targetLang} with 5 bullet sections:
-1. [실적 핵심 수치 및 컨센서스 대비 해석]
-2. [핵심 사업부별 매출 동인 및 수요 흐름]
-3. [경영진 어닝콜 핵심 전략 및 마진 포인트]
-4. [차기 분기 가이던스 및 중장기 체크포인트]
-5. [월가 애널리스트 Q&A 핵심 쟁점 및 리스크]`
-          : `You are an equity research analyst. Prepare a concise earnings preview for:
+Write concisely with these 5 bullet sections:
+${sectionsText}`
+          : `You are an equity research analyst. Respond strictly in ${activeLangCfg.name} only (do not mix other languages). Prepare a concise earnings preview for:
 ${metricsContext}
-Write concisely in ${targetLang} with 5 bullet sections:
-1. [컨센서스 기대치 및 실적 눈높이 분석]
-2. [핵심 사업부별 관전 포인트]
-3. [경영진 어닝콜 주요 주목 발언 예상]
-4. [가이던스 상향/하향 시나리오]
-5. [주요 리스크 요인 및 애널리스트 Q&A 쟁점]`;
+Write concisely with these 5 bullet sections:
+${sectionsText}`;
 
       const normalizedPrompt = normalizePrompt(rawPrompt);
       const result = await generateSummaryViaProxy(normalizedPrompt, forceRefresh);
