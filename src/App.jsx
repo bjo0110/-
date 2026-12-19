@@ -121,8 +121,6 @@ const UI_TEXT = {
     subtitle: '실적 일정 조회 · GICS 섹터 필터 · 다국어 AI 어닝콜 심층 요약',
     searchPlaceholder:
       '미국 주식 실시간 검색 (S&P 500 외 종목도 조회 가능 · 예: JOBY, INTC, LLY, PLTR)',
-    searchHint:
-      '※ S&P 500 외 종목도 실시간 조회가 가능하며, 공지 기준 발표완료 30일·발표예정 60일 범위만 검색 및 캘린더에 표시됩니다.',
     searchBtn: '실시간 조회',
     searching: '조회 중...',
     all: '전체',
@@ -170,8 +168,6 @@ const UI_TEXT = {
     subtitle: 'Earnings Schedule · Sector Filter · Multilingual AI Call Summaries',
     searchPlaceholder:
       'Live US stock lookup (non-S&P 500 tickers supported · e.g. JOBY, INTC, LLY, PLTR)',
-    searchHint:
-      '※ Non-S&P 500 tickers can also be looked up; only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar.',
     searchBtn: 'Live Lookup',
     searching: 'Looking up...',
     all: 'All',
@@ -219,8 +215,6 @@ const UI_TEXT = {
     subtitle: '決算日程検索 · セクター絞り込み · 多言語AI決算コール詳細要約',
     searchPlaceholder:
       '米国株リアルタイム検索（S&P 500以外の銘柄も可 · 例: JOBY, INTC, LLY, PLTR）',
-    searchHint:
-      '※ S&P 500以外の銘柄も検索可能で、発表済30日・発表予定60日の範囲のみ検索およびカレンダーに表示されます。',
     searchBtn: 'リアルタイム検索',
     searching: '検索中...',
     all: 'すべて',
@@ -268,8 +262,6 @@ const UI_TEXT = {
     subtitle: '财报日程查询 · 行业筛选 · 多语言AI电话会议深度摘要',
     searchPlaceholder:
       '美股实时查询（支持标普500以外股票 · 如 JOBY, INTC, LLY, PLTR）',
-    searchHint:
-      '※ 支持标普500以外股票查询；仅检索并在日历显示已发布30天及即将发布60天范围。',
     searchBtn: '实时查询',
     searching: '查询中...',
     all: '全部',
@@ -317,8 +309,6 @@ const UI_TEXT = {
     subtitle: 'Calendario de Ganancias · Filtros por Sector · Análisis IA Multilingüe',
     searchPlaceholder:
       'Consulta en vivo EE. UU. (incluye tickers fuera del S&P 500 · ej. JOBY, INTC, LLY, PLTR)',
-    searchHint:
-      '※ También se admiten tickers fuera del S&P 500; solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos.',
     searchBtn: 'Consulta en vivo',
     searching: 'Consultando...',
     all: 'Todos',
@@ -2155,38 +2145,35 @@ ${sectionsText}`;
         )}
 
         <section className="mb-6 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
-          <div className="space-y-1.5">
-            <form onSubmit={handleLiveLookup} className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t.searchPlaceholder}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isSearching}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
-              >
-                {isSearching ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                    <span>{t.searching}</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="h-4 w-4" />
-                    <span>{t.searchBtn}</span>
-                  </>
-                )}
-              </button>
-            </form>
-            <p className="text-[11px] text-slate-400">{t.searchHint}</p>
-          </div>
+          <form onSubmit={handleLiveLookup} className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isSearching}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {isSearching ? (
+                <>
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                  <span>{t.searching}</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  <span>{t.searchBtn}</span>
+                </>
+              )}
+            </button>
+          </form>
 
           <div className="flex flex-col justify-between gap-3 pt-1 md:flex-row md:items-center">
             <div className="flex flex-wrap gap-2">
