@@ -148,6 +148,8 @@ const UI_TEXT = {
       '미국 주식 실시간 검색 (S&P 500 외 종목도 조회 가능 · 예: JOBY, INTC, LLY, PLTR)',
     searchBtn: '실시간 조회',
     searching: '조회 중...',
+    nonSp500Notice:
+      '안내 · S&P 500 외 종목은 자동 범위 갱신에서 제외되므로 관심종목 추가 후 단건 재조회(집계중 배지 클릭 또는 실시간 조회) 시 업데이트됩니다.',
     all: '전체',
     upcoming: '예정 (빠른 순 30개)',
     reported: '발표완료 (최근 순 30개)',
@@ -182,7 +184,7 @@ const UI_TEXT = {
     timeAMC: '장 마감 후 (AMC)',
     noticeTitle: '공지 · 실적 범위 및 수치 반영 안내',
     noticeBody:
-      '발표완료 30일, 발표예정 60일 범위만 검색 및 캘린더에 표시됩니다. 집계중 배지를 누르면 해당 종목을 단건 재조회하며, 프록시 폴백 및 기기 저장 캐시를 통해 EPS·매출 수치가 동기화됩니다.',
+      '발표완료 30일, 발표예정 60일 범위만 검색 및 캘린더에 표시됩니다. 집계중 배지를 누르거나 실시간 조회시 해당 종목을 단건 재조회하며, 프록시 폴백 및 기기 저장 캐시를 통해 EPS·매출 수치가 동기화됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -196,6 +198,8 @@ const UI_TEXT = {
       'Live US stock lookup (non-S&P 500 tickers supported · e.g. JOBY, INTC, LLY, PLTR)',
     searchBtn: 'Live Lookup',
     searching: 'Looking up...',
+    nonSp500Notice:
+      'Note · Non-S&P 500 stocks are excluded from automatic range refreshes; add them to Watchlist and run a single-ticker refresh (tap Syncing or Live Lookup) to update.',
     all: 'All',
     upcoming: 'Upcoming (Earliest 30)',
     reported: 'Reported (Latest 30)',
@@ -230,7 +234,7 @@ const UI_TEXT = {
     timeAMC: 'After Market Close',
     noticeTitle: 'Notice · Coverage Window & Earnings Sync',
     noticeBody:
-      'Only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar. Tap the syncing badge to refresh that ticker directly via proxy fallback and cache.',
+      'Only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar. Tapping the syncing badge or running Live Lookup refreshes that ticker directly via proxy fallback and cache.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -244,6 +248,8 @@ const UI_TEXT = {
       '米国株リアルタイム検索（S&P 500以外の銘柄も可 · 例: JOBY, INTC, LLY, PLTR）',
     searchBtn: 'リアルタイム検索',
     searching: '検索中...',
+    nonSp500Notice:
+      '案内 · S&P 500以外の銘柄は自動範囲更新の対象外のため、ウォッチリスト追加後に単件再取得（集計中バッジ押下またはリアルタイム検索）で更新されます。',
     all: 'すべて',
     upcoming: '予定（早い順 30件）',
     reported: '発表済（最新順 30件）',
@@ -278,7 +284,7 @@ const UI_TEXT = {
     timeAMC: '引け後 (AMC)',
     noticeTitle: 'お知らせ · 対象期間と決算数値の反映について',
     noticeBody:
-      '発表済30日、発表予定60日の範囲のみ検索およびカレンダーに表示されます。集計中バッジを押すと銘柄単位で再取得し、プロキシフォールバックとキャッシュで同期します。',
+      '発表済30日、発表予定60日の範囲のみ検索およびカレンダーに表示されます。集計中バッジを押すかリアルタイム検索を行うと銘柄単位で再取得し、プロキシフォールバックとキャッシュで同期します。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -292,6 +298,8 @@ const UI_TEXT = {
       '美股实时查询（支持标普500以外股票 · 如 JOBY, INTC, LLY, PLTR）',
     searchBtn: '实时查询',
     searching: '查询中...',
+    nonSp500Notice:
+      '提示 · 标普500以外股票不参与自动范围更新，加入自选股后需通过单股重查（点击统计中徽章或实时查询）更新。',
     all: '全部',
     upcoming: '即将发布（最早30条）',
     reported: '已发布（最新30条）',
@@ -326,7 +334,7 @@ const UI_TEXT = {
     timeAMC: '盘后 (AMC)',
     noticeTitle: '公告 · 检索范围与财报数据说明',
     noticeBody:
-      '仅检索并在日历显示已发布30天及即将发布60天范围。点击统计中徽章可单股重查，并通过代理回退与缓存同步 EPS 及营收数据。',
+      '仅检索并在日历显示已发布30天及即将发布60天范围。点击统计中徽章或实时查询可单股重查，并通过代理回退与缓存同步 EPS 及营收数据。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -340,6 +348,8 @@ const UI_TEXT = {
       'Consulta en vivo EE. UU. (incluye tickers fuera del S&P 500 · ej. JOBY, INTC, LLY, PLTR)',
     searchBtn: 'Consulta en vivo',
     searching: 'Consultando...',
+    nonSp500Notice:
+      'Aviso · Los valores fuera del S&P 500 no se actualizan en el refresco automático por rango; añádelos a Seguimiento y reconsulta ese ticker (insignia de sincronización o Consulta en vivo).',
     all: 'Todos',
     upcoming: 'Próximos (Primeros 30)',
     reported: 'Reportados (Últimos 30)',
@@ -374,7 +384,7 @@ const UI_TEXT = {
     timeAMC: 'Tras el cierre',
     noticeTitle: 'Aviso · Ventana de Consulta y Sincronización',
     noticeBody:
-      'Solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos. Toca la insignia de sincronización para reconsultar ese ticker.',
+      'Solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos. Toca la insignia de sincronización o usa Consulta en vivo para reconsultar ese ticker.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -2250,6 +2260,11 @@ ${sectionsText}`;
               )}
             </button>
           </form>
+
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-950/20 px-3.5 py-2 text-xs text-amber-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <p>{t.nonSp500Notice}</p>
+          </div>
 
           <div className="flex flex-col justify-between gap-3 pt-1 md:flex-row md:items-center">
             <div className="flex flex-wrap gap-2">
