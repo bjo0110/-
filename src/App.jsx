@@ -1144,14 +1144,14 @@ export default function App() {
   }, []);
 
   const fetchSingleSymbolViaProxy = useCallback(
-    async (sym, currentTodayStr) => {
+    async (sym, currentTodayStr, forceRefresh = false) => {
       if (!PROXY_URL || !sym) return null;
-      if (Date.now() < getEarningsUpstreamCooldownUntil()) return null;
+      if (!forceRefresh && Date.now() < getEarningsUpstreamCooldownUntil()) return null;
 
       const upper = String(sym).toUpperCase();
       const fromDate = shiftDateStr(currentTodayStr, -30);
       const toDate = shiftDateStr(currentTodayStr, 60);
-      const reqKey = `${upper}_${fromDate}_${toDate}`;
+      const reqKey = `${upper}_${fromDate}_${toDate}_${forceRefresh ? '1' : '0'}`;
 
       if (inflightSymbolRequests.has(reqKey)) {
         return inflightSymbolRequests.get(reqKey);
@@ -1164,6 +1164,9 @@ export default function App() {
             to: toDate,
             symbol: upper,
           });
+          if (forceRefresh) {
+            params.set('refresh', '1');
+          }
 
           const res = await fetch(`${PROXY_URL}/earnings?${params.toString()}`);
           if (res.status === 429) {
@@ -1246,7 +1249,7 @@ export default function App() {
       setErrorMsg('');
       setRetryingTicker(sym);
       try {
-        const fetched = await fetchSingleSymbolViaProxy(sym, todayStr);
+        const fetched = await fetchSingleSymbolViaProxy(sym, todayStr, true);
         if (!fetched) {
           setErrorMsg(`${sym} 단건 재조회 결과가 아직 없습니다. 잠시 후 다시 시도해 주세요.`);
           return;
@@ -1266,7 +1269,14 @@ export default function App() {
         setRetryingTicker('');
       }
     },
-    [retryingTicker, t.noProxyUrl, fetchSingleSymbolViaProxy, todayStr, applyPatchedMetrics, upsertEarningsItems]
+    [
+      retryingTicker,
+      t.noProxyUrl,
+      fetchSingleSymbolViaProxy,
+      todayStr,
+      applyPatchedMetrics,
+      upsertEarningsItems,
+    ]
   );
 
   const fetchCalendarFn = useCallback(async () => {
@@ -1373,7 +1383,7 @@ export default function App() {
         attemptedRevenueRef.current.set(sym, Date.now());
 
         try {
-          const fetched = await fetchSingleSymbolViaProxy(sym, todayStr);
+          const fetched = await fetchSingleSymbolViaProxy(sym, todayStr, false);
           if (fetched) {
             const { epsEstimate, epsActual, revenueEstimate, revenueActual } = fetched;
             if (
@@ -1463,6 +1473,7 @@ export default function App() {
       refreshNow();
 
       if (!PROXY_URL || pendingTargets.length === 0) return;
+      if (Date.now() < getEarningsUpstreamCooldownUntil()) return;
 
       const patchedMap = {};
       const updatedItems = [];
@@ -1478,7 +1489,7 @@ export default function App() {
         attemptedRevenueRef.current.set(sym, Date.now());
 
         try {
-          const fetched = await fetchSingleSymbolViaProxy(sym, nextToday);
+          const fetched = await fetchSingleSymbolViaProxy(sym, nextToday, false);
           if (fetched) {
             updatedItems.push(fetched);
             patchedMap[sym] = {
@@ -1787,7 +1798,7 @@ export default function App() {
     const upperQuery = rawQuery.toUpperCase();
     setIsSearching(true);
     try {
-      const normalized = await fetchSingleSymbolViaProxy(upperQuery, todayStr);
+      const normalized = await fetchSingleSymbolViaProxy(upperQuery, todayStr, true);
 
       if (!normalized) {
         const postUntil = getEarningsUpstreamCooldownUntil();
