@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildEarningsRecord } from '../utils/earningsPipeline';
 
-const PENDING_INTERVAL_MS = 5 * 60 * 1000; // 5분
-const IDLE_INTERVAL_MS = 30 * 60 * 1000; // 30분
-const VISIBILITY_MIN_GAP_MS = 5 * 60 * 1000; // 탭 복귀 재조회 최소 간격
+const PENDING_INTERVAL_MS = 5 * 60 * 1000;
+const IDLE_INTERVAL_MS = 30 * 60 * 1000;
+const VISIBILITY_MIN_GAP_MS = 5 * 60 * 1000;
 
 export function useRealtimeEarnings({ fetchCalendarFn, fetchRevenuePatchFn }) {
   const [records, setRecords] = useState([]);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const abortRef = useRef(null);
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
   const lastSyncAtRef = useRef(0);
   const fetchCalendarRef = useRef(fetchCalendarFn);
   const fetchRevenuePatchRef = useRef(fetchRevenuePatchFn);
@@ -20,14 +20,11 @@ export function useRealtimeEarnings({ fetchCalendarFn, fetchRevenuePatchFn }) {
 
   const syncEarnings = useCallback(async ({ forceFresh = false, bypassGap = false } = {}) => {
     const now = Date.now();
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || !mountedRef.current) return;
     if (!bypassGap && lastSyncAtRef.current && now - lastSyncAtRef.current < 15_000) {
       return;
     }
 
-    if (abortRef.current) abortRef.current.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
     inFlightRef.current = true;
     setIsSyncing(true);
 
@@ -35,48 +32,66 @@ export function useRealtimeEarnings({ fetchCalendarFn, fetchRevenuePatchFn }) {
       const fn = fetchCalendarRef.current;
       if (typeof fn !== 'function') return;
 
-      const rawList = await fn({
-        forceFresh,
-        signal: controller.signal,
-      });
+      const rawList = await fn({ forceFresh });
+      if (!mountedRef.current) return;
 
-      let merged = (rawList || []).map((item) => buildEarningsRecord(item));
+      let merged = (Array.isArray(rawList) ? rawList : [])
+        .filter(Boolean)
+        .map((item) => {
+          try {
+            return buildEarningsRecord(item);
+          } catch {
+            return item;
+          }
+        });
 
-      const patchTargets = merged.filter((item) => item.needsFastSync);
+      const patchTargets = merged.filter((item) => item?.needsFastSync);
       const patchFn = fetchRevenuePatchRef.current;
 
       if (patchTargets.length > 0 && typeof patchFn === 'function') {
-        const patchMap = await patchFn(patchTargets, {
-          signal: controller.signal,
-        });
-        if (patchMap && typeof patchMap === 'object') {
-          merged = merged.map((item) =>
-            patchMap[item.ticker] ? buildEarningsRecord(item, patchMap[item.ticker]) : item
-          );
+        try {
+          const patchMap = await patchFn(patchTargets);
+          if (mountedRef.current && patchMap && typeof patchMap === 'object') {
+            merged = merged.map((item) => {
+              if (!patchMap[item.ticker]) return item;
+              try {
+                return buildEarningsRecord(item, patchMap[item.ticker]);
+              } catch {
+                return { ...item, ...patchMap[item.ticker] };
+              }
+            });
+          }
+        } catch {
+          // 패치 실패로 앱이 크래시하지 않도록 격리
         }
       }
 
-      lastSyncAtRef.current = Date.now();
-      setRecords(merged);
+      if (mountedRef.current) {
+        lastSyncAtRef.current = Date.now();
+        setRecords(merged);
+      }
     } catch (err) {
       if (err?.name !== 'AbortError') {
         console.error('실적 동기화 오류:', err);
       }
     } finally {
       inFlightRef.current = false;
-      setIsSyncing(false);
+      if (mountedRef.current) {
+        setIsSyncing(false);
+      }
     }
   }, []);
 
-  // 초기 마운트 시 1회만 동기화
   useEffect(() => {
+    mountedRef.current = true;
     syncEarnings({ forceFresh: false, bypassGap: true });
-    return () => abortRef.current?.abort();
+    return () => {
+      mountedRef.current = false;
+    };
   }, [syncEarnings]);
 
-  // 백그라운드 폴링 및 탭 복귀 제어
   useEffect(() => {
-    const hasPending = records.some((r) => r.needsFastSync);
+    const hasPending = records.some((r) => r?.needsFastSync);
     const intervalMs = hasPending ? PENDING_INTERVAL_MS : IDLE_INTERVAL_MS;
 
     const timer = setInterval(() => {
