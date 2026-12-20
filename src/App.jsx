@@ -24,7 +24,8 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
 const CALENDAR_SESSION_CACHE_KEY = 'sp500_earnings_calendar_session_v1';
-const CALENDAR_SESSION_TTL_MS = 10 * 60 * 1000;
+const CALENDAR_SESSION_TTL_MS = 15 * 60 * 1000; // 15분 세션 캐시
+const BG_PATCH_MIN_INTERVAL_MS = 15 * 60 * 1000; // 백그라운드 패치 최소 15분 간격
 const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
@@ -1053,6 +1054,7 @@ export default function App() {
   const summaryLockRef = useRef(false);
   const lastSummaryAtRef = useRef(0);
   const lastDeepRefreshAtRef = useRef(new Map());
+  const lastBgPatchAtRef = useRef(0);
   const lastResetAtRef = useRef((() => {
     const until = readResetCooldownUntil();
     return until > Date.now() ? until - RESET_COOLDOWN_MS : 0;
@@ -1318,6 +1320,11 @@ export default function App() {
       return fallbackList;
     }
 
+    // ④ 백그라운드 탭 숨김 상태에서는 불필요한 폴링 중단
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return fallbackList;
+    }
+
     try {
       const fromDate = shiftDateStr(todayStr, -30);
       const toDate = shiftDateStr(todayStr, 60);
@@ -1374,11 +1381,18 @@ export default function App() {
       if (!PROXY_URL || !Array.isArray(records) || records.length === 0) {
         return {};
       }
-      if (Date.now() < getEarningsUpstreamCooldownUntil()) {
+      // ④ 백그라운드 탭 숨김 상태 또는 15분 내 중복 자동 패치 차단
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return {};
+      }
+      const now = Date.now();
+      if (now < getEarningsUpstreamCooldownUntil()) {
+        return {};
+      }
+      if (now - lastBgPatchAtRef.current < BG_PATCH_MIN_INTERVAL_MS) {
         return {};
       }
 
-      const now = Date.now();
       const targets = records
         .filter((rec) => {
           const sym = String(rec?.ticker || '').toUpperCase();
@@ -1400,6 +1414,7 @@ export default function App() {
         return {};
       }
 
+      lastBgPatchAtRef.current = now;
       const patched = {};
 
       for (const target of targets) {
@@ -2020,7 +2035,19 @@ export default function App() {
           : activeLangCfg.upcomingSections
       ).join('\n');
 
-      const metricsContext = `Company: ${liveItem.company} (${liveItem.ticker}), Sector: ${liveItem.sector}, Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${liveItem.epsEst}, EPS Act: ${liveItem.epsAct}, Rev Est: ${liveItem.revEst}, Rev Act: ${liveItem.revAct}.`;
+      const epsEstStr = formatEpsDisplay(liveItem.epsEstimate, liveItem.epsEst, false, '-');
+      const epsActStr = formatEpsDisplay(liveItem.epsActual, liveItem.epsAct, false, '-');
+      const revEstStr = formatMoneyCompact(
+        liveItem.revenueEstimate,
+        liveItem.revEst && liveItem.revEst !== '-' ? liveItem.revEst : '-'
+      );
+      const revActStr = formatMoneyCompact(
+        liveItem.revenueActual,
+        liveItem.revAct && liveItem.revAct !== '-' ? liveItem.revAct : '-'
+      );
+
+      // ① Worker Cron 선생성과 해시가 일치하도록 표준화된 컨텍스트 사용
+      const metricsContext = `Company: ${liveItem.ticker} (${liveItem.ticker}), Date: ${liveItem.date}, Timing: ${liveItem.timing}, Status: ${liveItem.status}, EPS Est: ${epsEstStr}, EPS Act: ${epsActStr}, Rev Est: ${revEstStr}, Rev Act: ${revActStr}.`;
 
       const rawPrompt =
         liveItem.status === 'reported'
