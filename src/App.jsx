@@ -165,7 +165,7 @@ const UI_TEXT = {
     aiSummaryTitle: '어닝콜(Earnings Call) AI 심층 요약',
     aiLoading: '실적 수치와 핵심 사업부 전략을 심층 분석 중입니다...',
     noProxyUrl:
-      'VITE_API_PROXY_URL이 설정되지 않았습니다. Vercel Settings → Environment Variables에 Worker 프록시 주소를 저장한 뒤 Redeploy를 실행해 주세요.',
+      'VITE_API_PROXY_URL이 설정되지 않았습니다. Cloudflare Pages / Vercel 환경변수에 Worker 프록시 주소를 저장한 뒤 다시 배포해 주세요.',
     watchlistFull: `관심목록은 최대 ${MAX_WATCHLIST}개까지 등록할 수 있습니다. 기존 종목을 해제한 뒤 추가해 주세요.`,
     addWatchlist: '관심 추가',
     inWatchlist: '관심 등록됨',
@@ -215,7 +215,7 @@ const UI_TEXT = {
     aiSummaryTitle: 'AI Earnings Call Deep Summary',
     aiLoading: 'Analyzing earnings metrics and key conference call takeaways...',
     noProxyUrl:
-      'VITE_API_PROXY_URL is not configured. Save your Worker proxy URL in Vercel Environment Variables and trigger Redeploy.',
+      'VITE_API_PROXY_URL is not configured. Save your Worker proxy URL in Cloudflare Pages / Vercel Environment Variables and redeploy.',
     watchlistFull: `Watchlist supports up to ${MAX_WATCHLIST} stocks. Remove an item before adding another.`,
     addWatchlist: 'Watch',
     inWatchlist: 'Watching',
@@ -265,7 +265,7 @@ const UI_TEXT = {
     aiSummaryTitle: 'AI 決算コール詳細要約',
     aiLoading: '決算数値と主要事業の戦略ポイントを分析中...',
     noProxyUrl:
-      'VITE_API_PROXY_URL が未設定です。Vercel の環境変数に Worker プロキシ URL を保存して Redeploy してください。',
+      'VITE_API_PROXY_URL が未設定です。Cloudflare Pages / Vercel の環境変数に Worker プロキシ URL を保存して再デプロイしてください。',
     watchlistFull: `ウォッチリストは最大${MAX_WATCHLIST}件まで登録できます。解除してから追加してください。`,
     addWatchlist: 'お気に入り',
     inWatchlist: '登録済み',
@@ -315,7 +315,7 @@ const UI_TEXT = {
     aiSummaryTitle: '财报电话会议 AI 深度摘要',
     aiLoading: '正在深度分析财报数据与核心业务要点...',
     noProxyUrl:
-      '尚未配置 VITE_API_PROXY_URL。请在 Vercel 环境变量中保存 Worker 代理地址后执行 Redeploy。',
+      '尚未配置 VITE_API_PROXY_URL。请在 Cloudflare Pages / Vercel 环境变量中保存 Worker 代理地址后重新部署。',
     watchlistFull: `自选股最多支持${MAX_WATCHLIST}只股票，请先取消一项后再添加。`,
     addWatchlist: '加自选',
     inWatchlist: '已自选',
@@ -365,7 +365,7 @@ const UI_TEXT = {
     aiSummaryTitle: 'Análisis Profundo IA de la Llamada',
     aiLoading: 'Analizando métricas de resultados y puntos clave de la llamada...',
     noProxyUrl:
-      'VITE_API_PROXY_URL no está configurada. Guarda la URL del proxy en Vercel y ejecuta Redeploy.',
+      'VITE_API_PROXY_URL no está configurada. Guarda la URL del proxy en Cloudflare Pages / Vercel y vuelve a desplegar.',
     watchlistFull: `La lista de seguimiento admite hasta ${MAX_WATCHLIST} acciones. Quita una antes de añadir otra.`,
     addWatchlist: 'Seguir',
     inWatchlist: 'Siguiendo',
@@ -1029,6 +1029,7 @@ export default function App() {
     const until = readResetCooldownUntil();
     return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
   });
+  const [deepRefreshRemainSec, setDeepRefreshRemainSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [watchlist, setWatchlist] = useState(() => {
@@ -1063,8 +1064,8 @@ export default function App() {
 
   useEffect(() => {
     const syncRemaining = () => {
-      const until = readResetCooldownUntil();
       const now = Date.now();
+      const until = readResetCooldownUntil();
       if (until > now) {
         lastResetAtRef.current = until - RESET_COOLDOWN_MS;
         setResetCooldownRemainSec(Math.ceil((until - now) / 1000));
@@ -1072,12 +1073,27 @@ export default function App() {
         writeResetCooldownUntil(0);
         setResetCooldownRemainSec(0);
       }
+
+      if (selectedItem) {
+        const cacheKey = buildSummaryCacheKey(selectedItem, lang);
+        const persistedMap = readDeepRefreshCooldownMap();
+        const persistedUntil = Number(persistedMap[cacheKey] || 0);
+        const memLastAt = lastDeepRefreshAtRef.current.get(cacheKey) || 0;
+        const memUntil = memLastAt ? memLastAt + DEEP_REFRESH_COOLDOWN_MS : 0;
+        const quotaUntil = getQuotaCooldownUntil();
+        const effectiveUntil = Math.max(persistedUntil, memUntil, quotaUntil);
+        setDeepRefreshRemainSec(
+          effectiveUntil > now ? Math.ceil((effectiveUntil - now) / 1000) : 0
+        );
+      } else {
+        setDeepRefreshRemainSec(0);
+      }
     };
 
     syncRemaining();
     const timer = setInterval(syncRemaining, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [selectedItem, lang]);
 
   const sp500MetaMap = useMemo(() => {
     const map = new Map();
@@ -1874,6 +1890,7 @@ export default function App() {
 
       if (now < effectiveUntil) {
         const remainSec = Math.ceil((effectiveUntil - now) / 1000);
+        setDeepRefreshRemainSec(remainSec);
         setSummaryError(
           `다시 심층 분석은 ${remainSec}초 후에 다시 시도할 수 있습니다. (중복 호출 방지 쿨다운)`
         );
@@ -1896,6 +1913,7 @@ export default function App() {
       const nextUntil = now + DEEP_REFRESH_COOLDOWN_MS;
       lastDeepRefreshAtRef.current.set(cacheKey, now);
       writeDeepRefreshCooldownUntil(cacheKey, nextUntil);
+      setDeepRefreshRemainSec(Math.ceil(DEEP_REFRESH_COOLDOWN_MS / 1000));
     }
     setSummaryText('');
 
@@ -2443,12 +2461,16 @@ ${sectionsText}`;
             <div className="mt-5 flex items-center justify-between gap-2">
               <button
                 type="button"
-                disabled={isSummarizing}
+                disabled={isSummarizing || deepRefreshRemainSec > 0}
                 onClick={() => handleOpenSummary(selectedItem, true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>{t.regenerate}</span>
+                <span>
+                  {deepRefreshRemainSec > 0
+                    ? `${t.regenerate} (${deepRefreshRemainSec}s)`
+                    : t.regenerate}
+                </span>
               </button>
 
               <button
