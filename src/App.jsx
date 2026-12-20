@@ -24,7 +24,7 @@ import { useRealtimeEarnings } from './hooks/useRealtimeEarnings';
 const WATCHLIST_STORAGE_KEY = 'sp500_earnings_watchlist_v1';
 const PATCH_CACHE_STORAGE_KEY = 'sp500_earnings_live_patch_v2';
 const CALENDAR_SESSION_CACHE_KEY = 'sp500_earnings_calendar_session_v1';
-const CALENDAR_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const CALENDAR_SESSION_TTL_MS = 10 * 60 * 1000;
 const SUMMARY_CACHE_STORAGE_KEY = 'sp500_earnings_ai_summary_cache_v2';
 const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SUMMARY_CACHE_ITEMS = 40;
