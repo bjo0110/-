@@ -175,13 +175,14 @@ const UI_TEXT = {
     addTickerHint: '상단 검색창에 미국 주식 티커나 기업명을 입력하면 즉시 검색됩니다.',
     statusUpcoming: '발표예정',
     statusPending: '발표완료 (집계중)',
+    statusRetrying: '재조회 중...',
     statusReported: '발표완료',
     pendingMetric: '집계중...',
     timeBMO: '장 시작 전 (BMO)',
     timeAMC: '장 마감 후 (AMC)',
     noticeTitle: '공지 · 실적 범위 및 수치 반영 안내',
     noticeBody:
-      '발표완료 30일, 발표예정 60일 범위만 검색 및 캘린더에 표시됩니다. 프록시 캐시 및 기기 저장 캐시를 통해 발표완료 종목의 EPS·매출 예상/실제 수치가 반영되며, 새로고침·재시작 및 단건 실시간 조회 시 최신 수치가 동기화됩니다.',
+      '발표완료 30일, 발표예정 60일 범위만 검색 및 캘린더에 표시됩니다. 집계중 배지를 누르면 해당 종목을 단건 재조회하며, 프록시 폴백 및 기기 저장 캐시를 통해 EPS·매출 수치가 동기화됩니다.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `기준 ${todayStr} · 예정 ${upCount}개 · 발표완료 ${repCount}개 · 관심 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}종목`,
     disclaimer:
@@ -222,13 +223,14 @@ const UI_TEXT = {
     addTickerHint: 'Type any US stock ticker or company name above for instant search.',
     statusUpcoming: 'Upcoming',
     statusPending: 'Reported (Syncing)',
+    statusRetrying: 'Syncing...',
     statusReported: 'Reported',
     pendingMetric: 'Syncing...',
     timeBMO: 'Before Market Open',
     timeAMC: 'After Market Close',
     noticeTitle: 'Notice · Coverage Window & Earnings Sync',
     noticeBody:
-      'Only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar. EPS and revenue sync via proxy and local cache on refresh, restart, and live lookup.',
+      'Only earnings reported within 30 days and upcoming within 60 days are searched and shown on the calendar. Tap the syncing badge to refresh that ticker directly via proxy fallback and cache.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `As of ${todayStr} · Upcoming ${upCount} · Reported ${repCount} · Watch ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -269,13 +271,14 @@ const UI_TEXT = {
     addTickerHint: '上の検索バーに米国株ティッカーまたは企業名を入力すると即座に表示されます。',
     statusUpcoming: '発表予定',
     statusPending: '発表済 (集計中)',
+    statusRetrying: '再取得中...',
     statusReported: '発表済',
     pendingMetric: '集計中...',
     timeBMO: '寄り付き前 (BMO)',
     timeAMC: '引け後 (AMC)',
     noticeTitle: 'お知らせ · 対象期間と決算数値の反映について',
     noticeBody:
-      '発表済30日、発表予定60日の範囲のみ検索およびカレンダーに表示されます。プロキシキャッシュと端末キャッシュを通じてEPS・売上（予想/実績）が同期されます。',
+      '発表済30日、発表予定60日の範囲のみ検索およびカレンダーに表示されます。集計中バッジを押すと銘柄単位で再取得し、プロキシフォールバックとキャッシュで同期します。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `${todayStr}基準 · 予定 ${upCount}件 · 発表済 ${repCount}件 · 注目 ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}社`,
     disclaimer:
@@ -316,13 +319,14 @@ const UI_TEXT = {
     addTickerHint: '在上方搜索框输入美股代码或公司名称即可立即搜索。',
     statusUpcoming: '即将发布',
     statusPending: '已发布 (统计中)',
+    statusRetrying: '重查中...',
     statusReported: '已发布',
     pendingMetric: '统计中...',
     timeBMO: '盘前 (BMO)',
     timeAMC: '盘后 (AMC)',
     noticeTitle: '公告 · 检索范围与财报数据说明',
     noticeBody:
-      '仅检索并在日历显示已发布30天及即将发布60天范围。通过代理缓存与本地缓存同步 EPS 与营收预期/实际值，刷新、重启及单股查询时会更新。',
+      '仅检索并在日历显示已发布30天及即将发布60天范围。点击统计中徽章可单股重查，并通过代理回退与缓存同步 EPS 及营收数据。',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `截至${todayStr} · 即将 ${upCount} · 已发 ${repCount} · 自选 ${watchCount}/${MAX_WATCHLIST} · 标普500 ${totalSp500}`,
     disclaimer:
@@ -363,13 +367,14 @@ const UI_TEXT = {
     addTickerHint: 'Escribe cualquier ticker o empresa de EE. UU. arriba para buscar al instante.',
     statusUpcoming: 'Próximo',
     statusPending: 'Reportado (Sincronizando)',
+    statusRetrying: 'Actualizando...',
     statusReported: 'Reportado',
     pendingMetric: 'Sincronizando...',
     timeBMO: 'Antes de apertura',
     timeAMC: 'Tras el cierre',
     noticeTitle: 'Aviso · Ventana de Consulta y Sincronización',
     noticeBody:
-      'Solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos. El BPA e ingresos se sincronizan mediante caché del proxy y local.',
+      'Solo se buscan y muestran en el calendario 30 días reportados y 60 días próximos. Toca la insignia de sincronización para reconsultar ese ticker.',
     countBadge: (upCount, repCount, watchCount, todayStr, totalSp500) =>
       `Al ${todayStr} · Próximos ${upCount} · Reportados ${repCount} · Seguimiento ${watchCount}/${MAX_WATCHLIST} · S&P500 ${totalSp500}`,
     disclaimer:
@@ -613,7 +618,7 @@ function normalizeFeedItem(item, todayStr) {
 
   const detailedStatus = isFutureDate
     ? 'UPCOMING'
-    : pipelineRecord.status === 'REPORTED'
+    : pipelineRecord.status === 'REPORTED' || finalEpsAct !== null
     ? 'REPORTED'
     : isAnnouncedOrPast
     ? 'ANNOUNCED_PENDING'
@@ -1008,6 +1013,7 @@ export default function App() {
   const [sectorFilter, setSectorFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [retryingTicker, setRetryingTicker] = useState('');
   const [isResetting, setIsResetting] = useState(false);
   const [resetCooldownRemainSec, setResetCooldownRemainSec] = useState(() => {
     const until = readResetCooldownUntil();
@@ -1216,6 +1222,51 @@ export default function App() {
       return task;
     },
     [sp500MetaMap, baseFeedMap]
+  );
+
+  const handleRetryPendingBadge = useCallback(
+    async (item) => {
+      const sym = String(item?.ticker || item?.symbol || '').trim().toUpperCase();
+      if (!sym || retryingTicker === sym) return;
+
+      if (!PROXY_URL) {
+        setErrorMsg(t.noProxyUrl);
+        return;
+      }
+
+      const upstreamUntil = getEarningsUpstreamCooldownUntil();
+      if (Date.now() < upstreamUntil) {
+        const waitSec = Math.ceil((upstreamUntil - Date.now()) / 1000);
+        setErrorMsg(
+          `실적 데이터 API 요청 한도(429) 회복 대기 중입니다. 약 ${waitSec}초 후 다시 시도해 주세요.`
+        );
+        return;
+      }
+
+      setErrorMsg('');
+      setRetryingTicker(sym);
+      try {
+        const fetched = await fetchSingleSymbolViaProxy(sym, todayStr);
+        if (!fetched) {
+          setErrorMsg(`${sym} 단건 재조회 결과가 아직 없습니다. 잠시 후 다시 시도해 주세요.`);
+          return;
+        }
+        applyPatchedMetrics({
+          [sym]: {
+            epsEstimate: fetched.epsEstimate,
+            epsActual: fetched.epsActual,
+            revenueEstimate: fetched.revenueEstimate,
+            revenueActual: fetched.revenueActual,
+          },
+        });
+        upsertEarningsItems([fetched]);
+      } catch (err) {
+        setErrorMsg(err?.message || `${sym} 단건 재조회 중 오류가 발생했습니다.`);
+      } finally {
+        setRetryingTicker('');
+      }
+    },
+    [retryingTicker, t.noProxyUrl, fetchSingleSymbolViaProxy, todayStr, applyPatchedMetrics, upsertEarningsItems]
   );
 
   const fetchCalendarFn = useCallback(async () => {
@@ -1964,6 +2015,7 @@ ${sectionsText}`;
   const renderCard = (liveItem, keyPrefix) => {
     const isUpcoming = liveItem.detailedStatus === 'UPCOMING';
     const isPending = liveItem.detailedStatus === 'ANNOUNCED_PENDING';
+    const isRetrying = retryingTicker === String(liveItem.ticker || '').toUpperCase();
     const isSaved = watchlistSet.has(liveItem.ticker.toUpperCase());
 
     const epsEstDisplay = formatEpsDisplay(liveItem.epsEstimate, liveItem.epsEst, false, '-');
@@ -2018,10 +2070,16 @@ ${sectionsText}`;
                   {t.statusUpcoming}
                 </span>
               ) : isPending ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+                <button
+                  type="button"
+                  disabled={isRetrying}
+                  onClick={() => handleRetryPendingBadge(liveItem)}
+                  title="집계중 종목 단건 재조회"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
+                >
                   <RefreshCw className="h-3 w-3 animate-spin" />
-                  {t.statusPending}
-                </span>
+                  {isRetrying ? t.statusRetrying : t.statusPending}
+                </button>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
