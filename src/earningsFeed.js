@@ -1,4 +1,4 @@
-// Auto-updated earnings schedule feed (2026-12-27)
+// Auto-updated earnings schedule feed (2026-12-28)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-STZ-2027-01-06-0","ticker":"STZ","company":"Constellation Brands","sector":"Consumer Staples","date":"2027-01-06","timing":"AMC","status":"upcoming","epsEst":"$2.74","epsAct":"-","revEst":"$2.18B","revAct":"-","surprise":"-"},
   {"id":"auto-BNY-2027-01-12-0","ticker":"BNY","company":"BNY Mellon","sector":"Financials","date":"2027-01-12","timing":"AMC","status":"upcoming","epsEst":"$2.36","epsAct":"-","revEst":"$5.75B","revAct":"-","surprise":"-"},
