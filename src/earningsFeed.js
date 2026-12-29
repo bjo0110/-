@@ -1,4 +1,4 @@
-// Auto-updated earnings schedule feed (2026-12-28)
+// Auto-updated earnings schedule feed (2026-12-29)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-STZ-2027-01-06-0","ticker":"STZ","company":"Constellation Brands","sector":"Consumer Staples","date":"2027-01-06","timing":"AMC","status":"upcoming","epsEst":"$2.74","epsAct":"-","revEst":"$2.18B","revAct":"-","surprise":"-"},
   {"id":"auto-BNY-2027-01-12-0","ticker":"BNY","company":"BNY Mellon","sector":"Financials","date":"2027-01-12","timing":"AMC","status":"upcoming","epsEst":"$2.36","epsAct":"-","revEst":"$5.75B","revAct":"-","surprise":"-"},
@@ -16,8 +16,8 @@ export const AUTO_EARNINGS_FEED = [
   {"id":"auto-FAST-2027-01-19-2","ticker":"FAST","company":"Fastenal","sector":"Industrials","date":"2027-01-19","timing":"BMO","status":"upcoming","epsEst":"$0.31","epsAct":"-","revEst":"$2.35B","revAct":"-","surprise":"-"},
   {"id":"auto-FITB-2027-01-19-3","ticker":"FITB","company":"Fifth Third Bancorp","sector":"Financials","date":"2027-01-19","timing":"BMO","status":"upcoming","epsEst":"$1.21","epsAct":"-","revEst":"$3.43B","revAct":"-","surprise":"-"},
   {"id":"auto-IBKR-2027-01-19-4","ticker":"IBKR","company":"Interactive Brokers","sector":"Financials","date":"2027-01-19","timing":"AMC","status":"upcoming","epsEst":"$0.71","epsAct":"-","revEst":"$1.96B","revAct":"-","surprise":"-"},
-  {"id":"auto-DHI-2027-01-19-5","ticker":"DHI","company":"D. R. Horton","sector":"Consumer Discretionary","date":"2027-01-19","timing":"BMO","status":"upcoming","epsEst":"$1.33","epsAct":"-","revEst":"$6.07B","revAct":"-","surprise":"-"},
-  {"id":"auto-UAL-2027-01-19-6","ticker":"UAL","company":"United Airlines Holdings","sector":"Industrials","date":"2027-01-19","timing":"AMC","status":"upcoming","epsEst":"$1.20","epsAct":"-","revEst":"$18.56B","revAct":"-","surprise":"-"},
+  {"id":"auto-UAL-2027-01-19-5","ticker":"UAL","company":"United Airlines Holdings","sector":"Industrials","date":"2027-01-19","timing":"AMC","status":"upcoming","epsEst":"$1.20","epsAct":"-","revEst":"$18.56B","revAct":"-","surprise":"-"},
+  {"id":"auto-DHI-2027-01-19-6","ticker":"DHI","company":"D. R. Horton","sector":"Consumer Discretionary","date":"2027-01-19","timing":"BMO","status":"upcoming","epsEst":"$1.33","epsAct":"-","revEst":"$6.07B","revAct":"-","surprise":"-"},
   {"id":"auto-MTB-2027-01-19-7","ticker":"MTB","company":"M&T Bank","sector":"Financials","date":"2027-01-19","timing":"BMO","status":"upcoming","epsEst":"$5","epsAct":"-","revEst":"$2.54B","revAct":"-","surprise":"-"},
   {"id":"auto-KEY-2027-01-19-8","ticker":"KEY","company":"KeyCorp","sector":"Financials","date":"2027-01-19","timing":"AMC","status":"upcoming","epsEst":"$0.49","epsAct":"-","revEst":"$2.12B","revAct":"-","surprise":"-"},
   {"id":"auto-SCHW-2027-01-20-0","ticker":"SCHW","company":"Charles Schwab Corporation","sector":"Financials","date":"2027-01-20","timing":"AMC","status":"upcoming","epsEst":"$1.70","epsAct":"-","revEst":"$7.35B","revAct":"-","surprise":"-"},
