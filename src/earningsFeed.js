@@ -1,11 +1,11 @@
-// Auto-updated earnings schedule feed (2026-12-29)
+// Auto-updated earnings schedule feed (2026-12-30)
 export const AUTO_EARNINGS_FEED = [
   {"id":"auto-STZ-2027-01-06-0","ticker":"STZ","company":"Constellation Brands","sector":"Consumer Staples","date":"2027-01-06","timing":"AMC","status":"upcoming","epsEst":"$2.74","epsAct":"-","revEst":"$2.18B","revAct":"-","surprise":"-"},
   {"id":"auto-BNY-2027-01-12-0","ticker":"BNY","company":"BNY Mellon","sector":"Financials","date":"2027-01-12","timing":"AMC","status":"upcoming","epsEst":"$2.36","epsAct":"-","revEst":"$5.75B","revAct":"-","surprise":"-"},
   {"id":"auto-DAL-2027-01-12-1","ticker":"DAL","company":"Delta Air Lines","sector":"Industrials","date":"2027-01-12","timing":"BMO","status":"upcoming","epsEst":"$1.36","epsAct":"-","revEst":"$19.61B","revAct":"-","surprise":"-"},
   {"id":"auto-JPM-2027-01-14-0","ticker":"JPM","company":"JPMorgan Chase","sector":"Financials","date":"2027-01-14","timing":"BMO","status":"upcoming","epsEst":"$5.92","epsAct":"-","revEst":"$50.96B","revAct":"-","surprise":"-"},
   {"id":"auto-WFC-2027-01-14-1","ticker":"WFC","company":"Wells Fargo","sector":"Financials","date":"2027-01-14","timing":"BMO","status":"upcoming","epsEst":"$1.85","epsAct":"-","revEst":"$22.34B","revAct":"-","surprise":"-"},
-  {"id":"auto-C-2027-01-14-2","ticker":"C","company":"Citigroup","sector":"Financials","date":"2027-01-14","timing":"BMO","status":"upcoming","epsEst":"$2.32","epsAct":"-","revEst":"$22.61B","revAct":"-","surprise":"-"},
+  {"id":"auto-C-2027-01-14-2","ticker":"C","company":"Citigroup","sector":"Financials","date":"2027-01-14","timing":"BMO","status":"upcoming","epsEst":"$2.31","epsAct":"-","revEst":"$22.61B","revAct":"-","surprise":"-"},
   {"id":"auto-BAC-2027-01-15-0","ticker":"BAC","company":"Bank of America","sector":"Financials","date":"2027-01-15","timing":"BMO","status":"upcoming","epsEst":"$1.10","epsAct":"-","revEst":"$30.09B","revAct":"-","surprise":"-"},
   {"id":"auto-UNH-2027-01-15-1","ticker":"UNH","company":"UnitedHealth Group","sector":"Health Care","date":"2027-01-15","timing":"BMO","status":"upcoming","epsEst":"$2.43","epsAct":"-","revEst":"$112.95B","revAct":"-","surprise":"-"},
   {"id":"auto-USB-2027-01-15-4","ticker":"USB","company":"U.S. Bancorp","sector":"Financials","date":"2027-01-15","timing":"BMO","status":"upcoming","epsEst":"$1.41","epsAct":"-","revEst":"$8.07B","revAct":"-","surprise":"-"},
@@ -47,8 +47,4 @@ export const AUTO_EARNINGS_FEED = [
   {"id":"auto-CIEN-2026-12-10-1","ticker":"CIEN","company":"Ciena","sector":"Information Technology","date":"2026-12-10","timing":"AMC","status":"reported","epsEst":"$1.77","epsAct":"$1.60","revEst":"$1.86B","revAct":"$1.67B","surprise":"-9.6"},
   {"id":"auto-AVGO-2026-12-09-0","ticker":"AVGO","company":"Broadcom","sector":"Information Technology","date":"2026-12-09","timing":"AMC","status":"reported","epsEst":"$3.45","epsAct":"$3.60","revEst":"$38.80B","revAct":"$29.59B","surprise":"4.35"},
   {"id":"auto-ADBE-2026-12-09-1","ticker":"ADBE","company":"Adobe Inc.","sector":"Information Technology","date":"2026-12-09","timing":"AMC","status":"reported","epsEst":"$5.11","epsAct":"$5.14","revEst":"$7.32B","revAct":"$6.76B","surprise":"0.59"},
-  {"id":"auto-SNPS-2026-12-08-0","ticker":"SNPS","company":"Synopsys","sector":"Information Technology","date":"2026-12-08","timing":"AMC","status":"reported","epsEst":"$3.09","epsAct":"$3.38","revEst":"$2.56B","revAct":"$2.48B","surprise":"9.39"},
-  {"id":"auto-AZO-2026-12-08-1","ticker":"AZO","company":"AutoZone","sector":"Consumer Discretionary","date":"2026-12-08","timing":"AMC","status":"reported","epsEst":"$36.06","epsAct":"$37.51","revEst":"$4.53B","revAct":"$4.96B","surprise":"4.02"},
-  {"id":"auto-CASY-2026-12-08-3","ticker":"CASY","company":"Casey's","sector":"Consumer Staples","date":"2026-12-08","timing":"AMC","status":"reported","epsEst":"$5.78","epsAct":"$5.95","revEst":"$5.60B","revAct":"$5.88B","surprise":"2.94"},
-  {"id":"auto-LULU-2026-12-08-6","ticker":"LULU","company":"Lululemon Athletica","sector":"Consumer Discretionary","date":"2026-12-08","timing":"AMC","status":"reported","epsEst":"$0.99","epsAct":"$1.18","revEst":"$3.12B","revAct":"$2.34B","surprise":"19.19"},
 ];
